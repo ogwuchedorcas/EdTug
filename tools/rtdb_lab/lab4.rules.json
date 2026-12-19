@@ -1,0 +1,59 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$room": {
+        ".read": true,
+        "meta": {
+          ".write": "auth != null && !data.exists()",
+          ".validate": "newData.hasChildren(['source', 'keySet']) && ((newData.child('source').val() == 'builtin' && newData.child('keySet').val() == 'builtin_' + newData.child('topic').val() + '_' + newData.child('version').val()) || (newData.child('source').val() == 'private' && newData.child('keySet').val() == $room))"
+        }
+      }
+    },
+
+    "keys": {
+      "$set": {
+        "$q": {
+          ".write": "root.child('rooms/' + $set + '/seats/p1/uid').val() == auth.uid && !data.exists()"
+        }
+      }
+    },
+
+    "decks": {
+      "$room": {
+        "$n": {
+          "$uid": { ".read": "auth.uid == $uid" }
+        }
+      }
+    },
+
+    "answers": {
+      "$room": {
+        "$n": {
+          "$uid": {
+            ".read": "auth.uid == $uid",
+            "$turn": {
+              ".write": "auth.uid == $uid && !data.exists()",
+              ".validate": "newData.isNumber() || (newData.isString() && newData.val().matches(/^[a-zA-Z0-9%_ -]{1,60}$/))"
+            }
+          }
+        }
+      }
+    },
+
+    "points": {
+      "$room": {
+        ".read": true,
+        "$n": {
+          "$uid": {
+            "$turn": {
+              ".write": "auth.uid == $uid && !data.exists() && newData.val() == true && root.child('answers/' + $room + '/' + $n + '/' + $uid + '/' + $turn).exists() && (root.child('keys/' + root.child('rooms/' + $room + '/meta/keySet').val() + '/' + root.child('decks/' + $room + '/' + $n + '/' + $uid + '/' + $turn).val()).child('choice').val() == root.child('answers/' + $room + '/' + $n + '/' + $uid + '/' + $turn).val() || (root.child('answers/' + $room + '/' + $n + '/' + $uid + '/' + $turn).isString() && root.child('keys/' + root.child('rooms/' + $room + '/meta/keySet').val() + '/' + root.child('decks/' + $room + '/' + $n + '/' + $uid + '/' + $turn).val() + '/accepted/' + root.child('answers/' + $room + '/' + $n + '/' + $uid + '/' + $turn).val()).exists()))"
+            }
+          }
+        }
+      }
+    }
+  }
+}

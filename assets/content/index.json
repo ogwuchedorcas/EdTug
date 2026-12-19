@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "subjects": [
+  { "id": "math", "name": "Math", "order": 1, "iconKey": "math", "color": "#FFA630" },
+  { "id": "science", "name": "Science", "order": 2, "iconKey": "science", "color": "#3DD16F" },
+  { "id": "language_arts", "name": "Language Arts", "order": 3, "iconKey": "language_arts", "color": "#FF5D73" }
+],
+  "topics": [
+    { "id": "math_add_subtract", "subject": "math", "name": "Add & Subtract", "order": 1, "questionCount": 16, "contentVersion": 1 },
+    { "id": "math_multiply_divide", "subject": "math", "name": "Multiply & Divide", "order": 2, "questionCount": 15, "contentVersion": 1 },
+    { "id": "math_times_tables", "subject": "math", "name": "Times Tables (Typed)", "order": 3, "questionCount": 10, "contentVersion": 1 },
+    { "id": "science_plants", "subject": "science", "name": "Plants", "order": 1, "questionCount": 5, "contentVersion": 1 },
+    { "id": "language_arts_vowels", "subject": "language_arts", "name": "Vowels", "order": 1, "questionCount": 5, "contentVersion": 1 }
+  ]
+}

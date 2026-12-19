@@ -1,0 +1,9 @@
+{
+  "questions": [
+    {"id":"science_plants_001","subject":"science","topic":"science_plants","question":"What gas do plants take in for photosynthesis?","options":["Oxygen","Carbon dioxide","Nitrogen","Helium"],"correctIndex":1},
+    {"id":"science_plants_002","subject":"science","topic":"science_plants","question":"Which part of a plant absorbs water from the soil?","options":["Leaf","Flower","Root","Stem"],"correctIndex":2},
+    {"id":"science_plants_003","subject":"science","topic":"science_plants","question":"What do plants need from the Sun to make food?","options":["Light","Wind","Sound","Cold"],"correctIndex":0},
+    {"id":"science_plants_004","subject":"science","topic":"science_plants","question":"Which green substance in leaves captures sunlight?","options":["Chlorophyll","Glucose","Soil","Pollen"],"correctIndex":0},
+    {"id":"science_plants_005","subject":"science","topic":"science_plants","question":"What gas do plants release during photosynthesis?","options":["Carbon dioxide","Oxygen","Hydrogen","Methane"],"correctIndex":1}
+  ]
+}

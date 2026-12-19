@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "1027299064065",
+    "project_id": "edtug-f46f0",
+    "storage_bucket": "edtug-f46f0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1027299064065:android:7c13c171f7ce2fc6ab8300",
+        "android_client_info": {
+          "package_name": "com.dorkiv.edtug"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1027299064065-q9ljm1d3ehmgb9qpqaluodr80ccvbtb4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dorkiv.edtug",
+            "certificate_hash": "38da167eea90174cb25d292efde67317c58d600e"
+          }
+        },
+        {
+          "client_id": "1027299064065-dcfnpd50g67tv2uq6gprhrqsr9facgmc.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAPwYRGLErok2KxsuLx4gTed4vcfoIfP3Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1027299064065-dcfnpd50g67tv2uq6gprhrqsr9facgmc.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1027299064065-j1v9s14jejo0taldoq5k0rn4ja10ec72.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.edtug"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,32 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "once": {
+      "$id": {
+        ".read": true,
+        ".write": "!data.exists()"
+      }
+    },
+
+    "clock": {
+      "startAt": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.val() == now"
+      }
+    },
+
+    "rooms": {
+      "$room": {
+        ".read": true,
+        "hidden": { ".read": false }
+      }
+    },
+
+    "keys": {
+      "$room": { ".read": false }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "edtug-content-uploader",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "check": "node upload.js --check",
+    "upload": "node upload.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.0"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$room": {
+        ".read": true,
+
+        "presence": {
+          "$uid": {
+            ".write": "auth.uid == $uid",
+            ".validate": "newData.isBoolean()"
+          }
+        },
+
+        "rounds": {
+          "$n": {
+            ".write": "auth != null && (root.child('rooms/' + $room + '/seats/p1/uid').val() == auth.uid || root.child('rooms/' + $room + '/seats/p2/uid').val() == auth.uid)",
+
+            "pausedAt": {
+              ".validate": "newData.val() == now"
+            },
+
+            "pausedOf": {
+              ".validate": "newData.isString() && newData.val() != auth.uid && (newData.val() == root.child('rooms/' + $room + '/seats/p1/uid').val() || newData.val() == root.child('rooms/' + $room + '/seats/p2/uid').val()) && root.child('rooms/' + $room + '/presence/' + newData.val()).val() == false"
+            },
+
+            "status": {
+              ".validate": "(data.val() == 'playing' && newData.val() == 'paused' && newData.parent().child('pausedAt').val() == now && newData.parent().child('pausedOf').exists() && !data.parent().child('pausesUsed').child(newData.parent().child('pausedOf').val()).exists() && newData.parent().child('pausesUsed').child(newData.parent().child('pausedOf').val()).val() == true) || (data.val() == 'paused' && newData.val() == 'playing' && !newData.parent().child('pausedAt').exists() && !newData.parent().child('pausedOf').exists() && newData.parent().child('endAt').val() != data.parent().child('endAt').val())"
+            },
+
+            "endAt": {
+              ".validate": "data.parent().child('status').val() == 'paused' && newData.parent().child('status').val() == 'playing' && ((now - data.parent().child('pausedAt').val() <= 60000 && newData.val() >= data.val() + (now - data.parent().child('pausedAt').val()) - 2000 && newData.val() <= data.val() + (now - data.parent().child('pausedAt').val()) + 2000) || (now - data.parent().child('pausedAt').val() > 60000 && newData.val() >= data.val() + 58000 && newData.val() <= data.val() + 62000))"
+            }
+          }
+        }
+      }
+    }
+  }
+}

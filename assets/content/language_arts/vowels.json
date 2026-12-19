@@ -1,0 +1,9 @@
+{
+  "questions": [
+    {"id":"language_arts_vowels_001","subject":"language_arts","topic":"language_arts_vowels","question":"Which letter is a vowel?","options":["B","E","K","T"],"correctIndex":1},
+    {"id":"language_arts_vowels_002","subject":"language_arts","topic":"language_arts_vowels","question":"Which word starts with a vowel?","options":["Table","Umbrella","Garden","Pencil"],"correctIndex":1},
+    {"id":"language_arts_vowels_003","subject":"language_arts","topic":"language_arts_vowels","question":"Which letter is a consonant?","options":["A","I","M","O"],"correctIndex":2},
+    {"id":"language_arts_vowels_004","subject":"language_arts","topic":"language_arts_vowels","question":"How many vowels are in the word \"cat\"?","options":["0","1","2","3"],"correctIndex":1},
+    {"id":"language_arts_vowels_005","subject":"language_arts","topic":"language_arts_vowels","question":"Which word has two vowels?","options":["Sun","Bed","Moon","Pig"],"correctIndex":2}
+  ]
+}

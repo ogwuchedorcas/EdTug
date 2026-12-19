@@ -1,0 +1,56 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "keys": {
+      "$room": { ".read": false }
+    },
+
+    "decks": {
+      "$room": {
+        "$uid": { ".read": "auth.uid == $uid" }
+      }
+    },
+
+    "picks": {
+      "$room": {
+        "$uid": {
+          ".read": "auth.uid == $uid",
+          "$turn": {
+            ".write": "auth.uid == $uid && !data.exists()",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+
+    "points": {
+      "$room": {
+        ".read": true,
+        "$uid": {
+          "$turn": {
+            ".write": "auth.uid == $uid && !data.exists() && newData.val() == true && root.child('picks/' + $room + '/' + $uid + '/' + $turn).exists() && root.child('picks/' + $room + '/' + $uid + '/' + $turn).val() == root.child('keys/' + $room + '/' + root.child('decks/' + $room + '/' + $uid + '/' + $turn).val()).val()"
+          }
+        }
+      }
+    },
+
+    "play": {
+      "$room": {
+        "$uid": {
+          "lastAt": {
+            ".write": "auth.uid == $uid",
+            ".validate": "newData.val() == now"
+          },
+          "answers": {
+            "$turn": {
+              ".write": "auth.uid == $uid && !data.exists()",
+              ".validate": "newData.isNumber() && newData.parent().parent().child('lastAt').val() == now && (!root.child('play/' + $room + '/' + $uid + '/lastAt').exists() || root.child('play/' + $room + '/' + $uid + '/lastAt').val() + 1000 <= now)"
+            }
+          }
+        }
+      }
+    }
+  }
+}

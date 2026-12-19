@@ -1,0 +1,14 @@
+{
+  "questions": [
+    {"id":"math_times_tables_001","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"5 × 6 = ?","answers":["30"]},
+    {"id":"math_times_tables_002","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"7 × 8 = ?","answers":["56"]},
+    {"id":"math_times_tables_003","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"9 × 4 = ?","answers":["36"]},
+    {"id":"math_times_tables_004","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"6 × 6 = ?","answers":["36"]},
+    {"id":"math_times_tables_005","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"8 × 3 = ?","answers":["24"]},
+    {"id":"math_times_tables_006","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"12 × 2 = ?","answers":["24"]},
+    {"id":"math_times_tables_007","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"9 × 9 = ?","answers":["81"]},
+    {"id":"math_times_tables_008","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"7 × 6 = ?","answers":["42"]},
+    {"id":"math_times_tables_009","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"11 × 5 = ?","answers":["55"]},
+    {"id":"math_times_tables_010","subject":"math","topic":"math_times_tables","type":"typed","inputMode":"number","question":"8 × 8 = ?","answers":["64"]}
+  ]
+}

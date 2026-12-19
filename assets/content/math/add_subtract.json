@@ -1,0 +1,20 @@
+{
+  "questions": [
+    {"id":"math_add_subtract_001","subject":"math","topic":"math_add_subtract","question":"5 + 3 = ?","options":["7","8","9","6"],"correctIndex":1},
+    {"id":"math_add_subtract_002","subject":"math","topic":"math_add_subtract","question":"9 + 4 = ?","options":["12","14","13","15"],"correctIndex":2},
+    {"id":"math_add_subtract_003","subject":"math","topic":"math_add_subtract","question":"10 − 6 = ?","options":["4","5","3","6"],"correctIndex":0},
+    {"id":"math_add_subtract_004","subject":"math","topic":"math_add_subtract","question":"7 + 7 = ?","options":["13","15","16","14"],"correctIndex":3},
+    {"id":"math_add_subtract_005","subject":"math","topic":"math_add_subtract","question":"15 − 8 = ?","options":["6","8","7","9"],"correctIndex":2},
+    {"id":"math_add_subtract_006","subject":"math","topic":"math_add_subtract","question":"6 + 9 = ?","options":["15","14","16","17"],"correctIndex":0},
+    {"id":"math_add_subtract_007","subject":"math","topic":"math_add_subtract","question":"12 − 5 = ?","options":["6","7","8","9"],"correctIndex":1},
+    {"id":"math_add_subtract_008","subject":"math","topic":"math_add_subtract","question":"8 + 8 = ?","options":["15","16","17","14"],"correctIndex":1},
+    {"id":"math_add_subtract_009","subject":"math","topic":"math_add_subtract","question":"20 − 7 = ?","options":["12","14","11","13"],"correctIndex":3},
+    {"id":"math_add_subtract_010","subject":"math","topic":"math_add_subtract","question":"11 + 6 = ?","options":["16","18","17","15"],"correctIndex":2},
+    {"id":"math_add_subtract_011","subject":"math","topic":"math_add_subtract","question":"23 + 19 = ?","options":["32","41","43","42"],"correctIndex":3},
+    {"id":"math_add_subtract_012","subject":"math","topic":"math_add_subtract","question":"56 − 27 = ?","options":["29","31","33","19"],"correctIndex":0},
+    {"id":"math_add_subtract_013","subject":"math","topic":"math_add_subtract","question":"100 − 37 = ?","options":["73","67","63","57"],"correctIndex":2},
+    {"id":"math_add_subtract_014","subject":"math","topic":"math_add_subtract","question":"48 + 36 = ?","options":["84","74","82","94"],"correctIndex":0},
+    {"id":"math_add_subtract_015","subject":"math","topic":"math_add_subtract","question":"250 − 50 = ?","options":["185","165","200","175"],"correctIndex":2},
+    {"id":"math_add_subtract_016","subject":"math","topic":"math_add_subtract","type":"typed","inputMode":"number","question":"9 + 8 = ?","answers":["17"]}
+  ]
+}
