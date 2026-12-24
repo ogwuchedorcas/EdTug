@@ -5,57 +5,77 @@ import 'package:edtug/providers/quiz_providers.dart';
 import 'package:edtug/screens/review_screen.dart';
 import 'package:edtug/screens/upload_notes_screen.dart';
 import 'package:edtug/theme/app_background.dart';
+import 'package:edtug/theme/subject_style.dart';
+import 'package:edtug/widgets/list_row.dart';
+import 'package:edtug/widgets/primary_button.dart';
+import 'package:edtug/widgets/round_back_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/models/subject.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_layout.dart';
 import '../theme/app_text.dart';
-import '../widgets/screen_frame.dart';
 import 'topics_screen.dart';
 
+/// Frame 09 Study hub: the upload card, the subjects and My Notes.
+/// It's the Study tab (mode == null, no back button), and also what the
+/// Home tiles open (mode chosen, with a back button).
 class SubjectsScreen extends ConsumerWidget {
-  final MatchMode mode;
+  /// null when shown as the Study tab: the mode is then chosen after a topic.
+  final MatchMode? mode;
   const SubjectsScreen({super.key, required this.mode});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final subjects = ref.watch(subjectsProvider);
+    final maxWidth = AppLayout.menuMaxWidth(context);
 
     return Scaffold(
-      body: ScreenFrame(
-        backdrop: AppBackdrop.detail,
-        horizontalPadding: 35,
+      body: AppBackground(
+        backdrop: AppBackdrop.decor,
         child: SingleChildScrollView(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 22),
-              const Text('Available subjects', style: AppText.sectionTitle),
-              const SizedBox(height: 40),
-              subjects.when(
-                loading: () => const Center(
+              _Header(showBack: mode != null, maxWidth: maxWidth),
+              Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
                   child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: CircularProgressIndicator(),
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _UploadCard(mode: mode),
+                        const SizedBox(height: 20),
+                        const Text('Subjects', style: AppText.subheading),
+                        const SizedBox(height: 12),
+                        subjects.when(
+                          loading: () => const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(32),
+                              child: CircularProgressIndicator(),
+                            ),
+                          ),
+                          error: (e, _) => Text(
+                            'Could not load subjects: $e',
+                            style: AppText.bodyMuted,
+                          ),
+                          data: (list) => Column(
+                            children: [
+                              for (var i = 0; i < list.length; i++) ...[
+                                if (i > 0) const SizedBox(height: 8),
+                                _SubjectRow(subject: list[i], mode: mode),
+                              ],
+                            ],
+                          ),
+                        ),
+                        _MyNotes(mode: mode),
+                      ],
+                    ),
                   ),
                 ),
-                error: (e, _) =>
-                    Text('Could not load subjects: $e', style: AppText.body),
-                data: (list) => Column(
-                  children: [
-                    for (var i = 0; i < list.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 34),
-                      _SubjectCard(subject: list[i], mode: mode),
-                    ],
-                  ],
-                ),
               ),
-              const SizedBox(height: 40),
-               _UploadCard(mode: mode),
-              const SizedBox(height: 40),
-               _YourNotes(mode: mode),
-              const SizedBox(height: 40),
             ],
           ),
         ),
@@ -64,75 +84,151 @@ class SubjectsScreen extends ConsumerWidget {
   }
 }
 
-/// "Got new notes?" card, matched to the Figma frame.
-/// TEMPORARY: the button generates a canned set so we can see "Your Notes".
-class _UploadCard extends ConsumerWidget {
-  final MatchMode mode;
-  const _UploadCard({required this.mode});
+/// Sky band with the title, rounded at the bottom.
+class _Header extends StatelessWidget {
+  final bool showBack;
+  final double maxWidth;
+  const _Header({required this.showBack, required this.maxWidth});
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      // The card is 18 narrower than the subject cards on each side.
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 31, vertical: 15),
-        decoration: BoxDecoration(
-          color: AppColors.slate,
-          borderRadius: BorderRadius.circular(15),
-        ),
-        child: Column(
-          children: [
-            const Text(
-              'Got new notes?',
-              textAlign: TextAlign.center,
-              style: AppText.button,
-            ),
-            const SizedBox(height: 5),
-            const Text(
-              'Upload them and we’ll build a tug quiz for you.',
-              textAlign: TextAlign.center,
-              style: AppText.cardCaption,
-            ),
-            const SizedBox(height: 17),
-            Container(
-              width: 197,
-              height: 50,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFF3030),
-                borderRadius: BorderRadius.circular(20),
-                // Solid shadow pushed 5 down, no blur: the "chunky" look.
-                boxShadow: const [
-                  BoxShadow(color: Color(0xFFA12E2E), offset: Offset(0, 5)),
+  Widget build(BuildContext context) {
+    return HeaderBand(
+      color: AppColors.sky,
+      radius: 36,
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (showBack) ...[
+                    const RoundBackButton(),
+                    const SizedBox(height: 16),
+                  ],
+                  const Text('Study', style: AppText.title),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Practice by subject, or turn your own notes into a quiz.',
+                    style: AppText.bodyMuted,
+                  ),
                 ],
               ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => UploadNotesScreen(mode: mode),
-                    ),
-                  ),
-                  child: const Center(
-                    child: Text('Upload & generate', style: AppText.onDark),
-                  ),
-                ),
-              ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// The "Your Notes" section. Shows nothing until the player has a set.
-class _YourNotes extends ConsumerWidget {
-  const _YourNotes({required this.mode});
-  final MatchMode mode;
+/// "Got new notes?" card.
+class _UploadCard extends StatelessWidget {
+  final MatchMode? mode;
+  const _UploadCard({required this.mode});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 4), // room for the shadow
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.borderStrong, width: 2),
+        boxShadow: AppShadows.chunky,
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: Image.asset(
+                  'assets/images/icon_upload.png',
+                  width: 48,
+                  height: 48,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => Container(
+                    width: 48,
+                    height: 48,
+                    color: AppColors.canvasAlt,
+                    child: const Icon(
+                      Icons.upload_file_rounded,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Got new notes?', style: AppText.subheading),
+                    SizedBox(height: 2),
+                    Text(
+                      'Upload a PDF or paste text — we\'ll build a tug quiz.',
+                      style: AppText.bodyMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          PrimaryButton(
+            label: 'Upload notes',
+            maxWidth: double.infinity,
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => UploadNotesScreen(mode: mode)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubjectRow extends ConsumerWidget {
+  final Subject subject;
+  final MatchMode? mode;
+  const _SubjectRow({required this.subject, required this.mode});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Each row watches its own subject's topics to show the count.
+    final count = ref
+        .watch(topicsProvider(subject.id))
+        .when(
+          data: (t) => '${t.length} ${t.length == 1 ? 'topic' : 'topics'}',
+          loading: () => '…',
+          error: (_, _) => '',
+        );
+
+    return ListRow(
+      leading: SubjectStyle.icon(subject.iconKey),
+      title: subject.name,
+      caption: count,
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TopicsScreen(subject: subject, mode: mode),
+        ),
+      ),
+    );
+  }
+}
+
+/// "My Notes": the player's AI sets. Shows nothing until there is one.
+class _MyNotes extends ConsumerWidget {
+  final MatchMode? mode;
+  const _MyNotes({required this.mode});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -146,11 +242,11 @@ class _YourNotes extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 40),
-            const Text('Your Notes', style: AppText.sectionTitle),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
+            const Text('My Notes', style: AppText.subheading),
+            const SizedBox(height: 12),
             for (var i = 0; i < list.length; i++) ...[
-              if (i > 0) const SizedBox(height: 20),
+              if (i > 0) const SizedBox(height: 8),
               _NoteRow(quizSet: list[i], mode: mode),
             ],
           ],
@@ -161,124 +257,37 @@ class _YourNotes extends ConsumerWidget {
 }
 
 class _NoteRow extends ConsumerWidget {
-  final MatchMode mode;
   final QuizSet quizSet;
+  final MatchMode? mode;
   const _NoteRow({required this.quizSet, required this.mode});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Turn the subject id ("math") into its friendly name ("Math").
-    final subjectName = ref
+    // Turn the subject id ("math") into its name and icon.
+    final subject = ref
         .watch(subjectsProvider)
         .when(
           data: (list) {
             for (final s in list) {
-              if (s.id == quizSet.subject) return s.name;
+              if (s.id == quizSet.subject) return s;
             }
-            return quizSet.subject;
+            return null;
           },
-          loading: () => quizSet.subject,
-          error: (_, _) => quizSet.subject,
+          loading: () => null,
+          error: (_, _) => null,
         );
+    final n = quizSet.questionCount;
 
-    return Material(
-      color: AppColors.slate,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(15),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => ReviewScreen(setId: quizSet.id, mode: mode)),
-        ),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.fromLTRB(18, 10, 22, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(subjectName, style: AppText.onDark),
-                    const SizedBox(height: 5),
-                    Text(quizSet.name, style: AppText.onDark),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.arrow_forward_ios_rounded,
-                color: Colors.white,
-                size: 14,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SubjectCard extends ConsumerWidget {
-  final Subject subject;
-  final MatchMode mode;
-  const _SubjectCard({required this.subject, required this.mode});
-
-  /// Placeholder art until the icon images are exported.
-  static const _icons = {'math': '➗', 'science': '⚛️', 'language_arts': '📖'};
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Each card watches its own subject's topics to show the count.
-    final countText = ref
-        .watch(topicsProvider(subject.id))
-        .when(
-          data: (t) =>
-              '${t.length} ${t.length == 1 ? 'topic' : 'topics'} available',
-          loading: () => '…',
-          error: (_, _) => '',
-        );
-
-    return Material(
-      color: AppColors.slate,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(15),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => TopicsScreen(subject: subject, mode: mode)),
-        ),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.fromLTRB(18, 10, 22, 10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 50,
-                child: Center(
-                  child: Text(
-                    _icons[subject.iconKey] ?? '📚',
-                    style: const TextStyle(fontSize: 30),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 29),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(subject.name, style: AppText.onDark),
-                    const SizedBox(height: 5),
-                    Text(countText, style: AppText.onDark),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.arrow_forward_ios_rounded,
-                color: Colors.white,
-                size: 14,
-              ),
-            ],
-          ),
+    return ListRow(
+      leading: SubjectStyle.icon(subject?.iconKey ?? quizSet.subject),
+      title: quizSet.name,
+      caption:
+          '${subject?.name ?? quizSet.subject} · $n '
+          '${n == 1 ? 'question' : 'questions'}',
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReviewScreen(setId: quizSet.id, mode: mode),
         ),
       ),
     );

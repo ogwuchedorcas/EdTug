@@ -21,14 +21,21 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/note_details_sheet.dart';
 import '../widgets/primary_button.dart';
-import '../widgets/screen_frame.dart';
+import '../theme/app_layout.dart';
+import '../widgets/inline_alert.dart';
+import '../widgets/secondary_button.dart';
+import '../widgets/sky_header.dart';
 
-/// Which part of the journey the screen is showing.
-enum _Phase { idle, generating, success, error }
+import 'package:flutter_svg/svg.dart';
+
+/// Which part of the journey the screen is showing (frames 13-17).
+/// signIn = the "Sign in to use your notes" card (frame 14), shown BEFORE
+/// uploading when the player is a guest.
+enum _Phase { idle, signIn, generating, success, error }
 
 /// Where the player pastes notes or picks a file, then watches it generate.
 class UploadNotesScreen extends ConsumerStatefulWidget {
-  final MatchMode mode;
+  final MatchMode? mode; // passed on to Review; null = ask later
   const UploadNotesScreen({super.key, required this.mode});
 
   @override
@@ -143,7 +150,7 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
     final fake = ref.read(fakeQuizServiceProvider);
     const all = FakeScenario.values;
     fake.scenario = all[(fake.scenario.index + 1) % all.length];
-    _say('Fake scenario: ${fake.scenario.name}');    
+    _say('Fake scenario: ${fake.scenario.name}');
   }
 
   /// TEMPORARY debug (emulators only): sign in as the throwaway test user.
@@ -175,8 +182,15 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
     }
   }
 
-  /// Step 1: ask which subject and what name, then generate.
+  /// Step 1: guests sign in first; then ask which subject and what name,
+  /// then generate.
   Future<void> _onGenerate() async {
+    // (With the fake service the chosen scenario decides instead, so every
+    // screen can be tested without signing in.)
+    if (!useFakeQuiz && ref.read(isAnonymousProvider)) {
+      setState(() => _phase = _Phase.signIn);
+      return;
+    }
     // Suggest a name: the file's name without its extension, or a default.
     final base = _file != null
         ? _file!.name.replaceFirst(RegExp(r'\.[^.]*$'), '')
@@ -221,7 +235,10 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
     } on QuizFailure catch (e) {
       if (!mounted) return;
       setState(() {
-        _phase = _Phase.error;
+        // The server refused a guest: show the sign-in card.
+        _phase = e.kind == QuizFailureKind.notSignedIn
+            ? _Phase.signIn
+            : _Phase.error;
         _failure = e;
       });
     } catch (_) {
@@ -251,16 +268,17 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
     // Already signed in with a real account? Google can't help here.
     if (!ref.read(isAnonymousProvider)) {
       _reset();
-      _say('You’re already signed in. Tap Generate Quiz to try again.');
+      await _onGenerate();
       return;
     }
     setState(() => _signingIn = true);
     try {
       final result = await continueWithGoogleFlow(context, ref);
       if (!mounted || result == GoogleAuthResult.cancelled) return;
-      // Back to the normal state; the notes or file are still there.
+      // Back to the normal state (the notes or file are still there) and
+      // carry straight on to the quiz setup.
       _reset();
-      _say('Signed in! Tap Generate Quiz to continue.');
+      await _onGenerate();
     } catch (e) {
       debugPrint('Google sign-in failed: $e');
       if (mounted) _say('Could not sign in. Please try again.');
@@ -269,130 +287,106 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
     }
   }
 
-  /// The bottom button's label and action when something went wrong.
-  ({String label, VoidCallback onPressed}) _errorAction(QuizFailure f) {
-    switch (f.kind) {
-      case QuizFailureKind.notSignedIn:
-        return (label: 'Sign in with Google', onPressed: _signIn);
+  // ------------------------------------------------------------------ build
 
-      case QuizFailureKind.badNotes:
-        return (
-          label: 'Choose another file',
-          onPressed: () => _reset(clearFile: true),
-        );
-      case QuizFailureKind.tooFewQuestions || QuizFailureKind.unknown:
-        return (label: 'Try again', onPressed: () => _generate(_details!));
-      case QuizFailureKind.quotaUsedUp:
-        return (label: 'OK', onPressed: _reset);
-    }
+  /// "PDF" / "DOC" / "TXT" for the file badge; "TEXT" for pasted notes.
+  String get _badge {
+    final ext = (_file?.extension ?? '').toLowerCase();
+    return switch (ext) {
+      'pdf' => 'PDF',
+      'docx' => 'DOC',
+      'txt' => 'TXT',
+      _ => 'TEXT',
+    };
   }
 
-  // ------------------------------------------------------------------ build
+  /// The source shown on the progress / error cards.
+  (String, String) get _sourceLines => _file != null
+      ? (_file!.name, _formatSize(_file!.size))
+      : (
+          _details?.name ?? 'Pasted notes',
+          'Pasted notes · ${_controller.text.length} characters',
+        );
 
   @override
   Widget build(BuildContext context) {
-    final inputStyle = AppText.input.copyWith(fontSize: 16);
-
-    // The bottom button changes with the phase.
-    final String buttonLabel;
-    final VoidCallback? onButton;
-    switch (_phase) {
-      case _Phase.idle:
-        buttonLabel = 'Generate Quiz';
-        onButton = _hasInput ? _onGenerate : null;
-      case _Phase.generating:
-        buttonLabel = 'Generate Quiz';
-        onButton = null; // dimmed: no second tap while working
-      case _Phase.success:
-        buttonLabel = 'Done';
-        onButton = () => Navigator.pop(context);
-      case _Phase.error:
-        final action = _errorAction(_failure!);
-        buttonLabel = action.label;
-        onButton = action.onPressed;
-    }
+    final (String title, String subtitle) = switch (_phase) {
+      _Phase.generating => (
+        'Building your quiz…',
+        'This usually takes under a minute. You can leave — your quiz '
+            'will appear in My Notes.',
+      ),
+      _Phase.success => (
+        'Your quiz is ready!',
+        'Check the questions before you play.',
+      ),
+      _ => (
+        'Turn notes into a tug quiz',
+        'Paste your notes or upload a file — we\'ll write the questions.',
+      ),
+    };
+    final maxWidth = AppLayout.menuMaxWidth(context);
 
     return Scaffold(
-      body: ScreenFrame(
-        backdrop: AppBackdrop.detail,
-        horizontalPadding: 35,
+      body: AppBackground(
+        backdrop: AppBackdrop.decor,
         child: Column(
           children: [
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 29),
-                    GestureDetector(
-                      onLongPress: useFakeQuiz
+                    SkyHeader(
+                      title: title,
+                      subtitle: subtitle,
+                      // TEMPORARY debug: long-press the title.
+                      onTitleLongPress: useFakeQuiz
                           ? _cycleScenario
-                          : _debugSignInTestUser, // TEMPORARY debug
-                      child: Text(
-                        'Turn notes into a tug quiz',
-                        style: AppText.title.copyWith(color: AppColors.ink),
-                      ),
+                          : _debugSignInTestUser,
                     ),
-                    const SizedBox(height: 9),
-                    Text(
-                      'Paste your notes, a chapter, or a PDF and we’ll build '
-                      'questions from them',
-                      style: AppText.body.copyWith(fontSize: 14),
-                    ),
-                    const SizedBox(height: 28),
-                    SizedBox(
-                      height: 175,
-                      child: TextField(
-                        controller: _controller,
-                        readOnly: _phase != _Phase.idle,
-                        expands: true,
-                        maxLines: null,
-                        textAlignVertical: TextAlignVertical.top,
-                        keyboardType: TextInputType.multiline,
-                        textCapitalization: TextCapitalization.sentences,
-                        cursorColor: Colors.white,
-                        style: inputStyle.copyWith(color: Colors.white),
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: AppColors.slate,
-                          hintText: 'Paste or type your notes here…',
-                          hintStyle: inputStyle.copyWith(
-                            color: AppColors.placeholder,
-                          ),
-                          contentPadding: const EdgeInsets.fromLTRB(
-                            18,
-                            17,
-                            22,
-                            13,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: BorderSide.none,
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxWidth),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+                          child: Column(
+                            children: [
+                              // TEMPORARY debug: pick what the fake does.
+                              if (useFakeQuiz && _phase == _Phase.idle) ...[
+                                _DebugScenarioPicker(
+                                  value: ref
+                                      .read(fakeQuizServiceProvider)
+                                      .scenario,
+                                  onChanged: (s) => setState(
+                                    () =>
+                                        ref
+                                                .read(fakeQuizServiceProvider)
+                                                .scenario =
+                                            s,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
+                              _body(),
+                            ],
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 51),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 13),
-                      child: Text(
-                        'Or upload a file',
-                        style: AppText.title.copyWith(color: AppColors.ink),
-                      ),
-                    ),
-                    const SizedBox(height: 29),
-                    _buildStatusArea(),
-                    const SizedBox(height: 24),
                   ],
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 40),
-              child: PrimaryButton(
-                label: buttonLabel,
-                maxWidth: 301,
-                onPressed: onButton, // null = disabled
+            SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                    child: _buttons(),
+                  ),
+                ),
               ),
             ),
           ],
@@ -401,275 +395,599 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
     );
   }
 
-  /// The area where the upload tile sits. It changes with the phase.
-  Widget _buildStatusArea() {
+  /// The middle of the screen, by phase.
+  Widget _body() {
     switch (_phase) {
       case _Phase.idle:
-        return _buildIdleArea();
+        return _idleBody();
+      case _Phase.signIn:
+        return _SignInCard(
+          busy: _signingIn,
+          onGoogle: _signIn,
+          onNotNow: _reset,
+        );
       case _Phase.generating:
-        return const _GeneratingBlock();
       case _Phase.success:
-        return _SuccessBlock(
-          name: _details!.name,
-          questionCount: _result!.questionCount,
-          onReview: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ReviewScreen(setId: _result!.setId, mode: widget.mode,),
+        final (srcName, srcCaption) = _sourceLines;
+        return Column(
+          children: [
+            _ProgressCard(
+              badge: _badge,
+              name: srcName,
+              caption: srcCaption,
+              done: _phase == _Phase.success,
+              questionCount: _result?.questionCount,
             ),
-          ),
+            const SizedBox(height: 20),
+            const _TugsyTip(
+              'Tip: shorter, focused notes make sharper questions!',
+            ),
+          ],
         );
       case _Phase.error:
-        return _ErrorBlock(message: _failure!.message);
+        final f = _failure!;
+        final (failedName, _) = _sourceLines;
+        final (String alertTitle, AlertKind kind) = switch (f.kind) {
+          QuizFailureKind.badNotes => (
+            'We couldn\'t use these notes',
+            AlertKind.error,
+          ),
+          QuizFailureKind.quotaUsedUp => (
+            'You\'ve used this month\'s free quizzes',
+            AlertKind.warning,
+          ),
+          QuizFailureKind.tooFewQuestions => (
+            'Not enough good questions',
+            AlertKind.warning,
+          ),
+          _ => ('Something went wrong', AlertKind.error),
+        };
+        return Column(
+          children: [
+            if (f.kind == QuizFailureKind.badNotes) ...[
+              _FileCard(
+                badge: _badge,
+                name: failedName,
+                caption: 'Couldn\'t read this',
+                error: true,
+              ),
+              const SizedBox(height: 16),
+            ],
+            InlineAlert(kind: kind, title: alertTitle, message: f.message),
+          ],
+        );
     }
   }
 
-  /// The upload tile (or the picked file's row), plus its caption.
-  Widget _buildIdleArea() {
+  /// Frame 13: paste box, "or", and the upload tile (or the picked file).
+  Widget _idleBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_file == null)
-          Padding(
-            padding: const EdgeInsets.only(left: 13),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Material(
-                color: AppColors.slate,
-                borderRadius: BorderRadius.circular(15),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(15),
-                  // null while busy = taps are ignored.
-                  onTap: _picking ? null : _pickFile,
-                  child: SizedBox(
-                    width: 87,
-                    height: 83,
-                    child: Center(
-                      child: _picking
-                          ? const SizedBox(
-                              width: 28,
-                              height: 28,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 3,
-                                color: Colors.white,
-                              ),
-                            )
-                          // Placeholder until the Figma icon is exported.
-                          : const Icon(
-                              Icons.upload_file_rounded,
-                              color: Colors.white,
-                              size: 40,
-                            ),
-                    ),
-                  ),
+        const Text('Paste your notes', style: AppText.label),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 170,
+          child: TextField(
+            controller: _controller,
+            expands: true,
+            maxLines: null,
+            textAlignVertical: TextAlignVertical.top,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            cursorColor: AppColors.brandPrimary,
+            style: AppText.body,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: AppColors.surface,
+              hintText: 'Paste or type your notes here…',
+              hintStyle: AppText.body.copyWith(color: AppColors.textDisabled),
+              contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: const BorderSide(
+                  color: AppColors.borderSubtle,
+                  width: 2,
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: const BorderSide(
+                  color: AppColors.brandPrimary,
+                  width: 3,
                 ),
               ),
             ),
-          )
-        else
-          _FileRow(
-            name: _file!.name,
-            sizeText: _formatSize(_file!.size),
-            onRemove: () => setState(() => _file = null),
-          ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.only(left: 13),
-          child: Text(
-            _fileError ??
-                (_picking
-                    ? 'Reading your file… large files can take a few seconds'
-                    : 'PDF, Word or text · up to 5 MB'),
-            style: AppText.body.copyWith(
-              fontSize: 13,
-              color: _fileError != null ? AppColors.wrong : AppColors.slate,
-            ),
           ),
         ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Text(
+            '${_controller.text.length} characters',
+            style: AppText.caption,
+          ),
+        ),
+        const SizedBox(height: 18),
+        // "—— or ——"
+        const Row(
+          children: [
+            Expanded(
+              child: Divider(color: AppColors.borderSubtle, thickness: 2),
+            ),
+            SizedBox(width: 12),
+            Text(
+              'or',
+              style: TextStyle(
+                fontFamily: AppText.fontFamily,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Divider(color: AppColors.borderSubtle, thickness: 2),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        if (_file == null)
+          _UploadTile(busy: _picking, onTap: _picking ? null : _pickFile)
+        else
+          _FileCard(
+            badge: _badge,
+            name: _file!.name,
+            caption: _formatSize(_file!.size),
+            onRemove: () => setState(() => _file = null),
+          ),
+        if (_fileError != null) ...[
+          const SizedBox(height: 12),
+          InlineAlert(
+            kind: AlertKind.error,
+            title: 'Couldn\'t use that file',
+            message: _fileError!,
+          ),
+        ],
       ],
     );
+  }
+
+  /// The bottom buttons, by phase.
+  Widget _buttons() {
+    switch (_phase) {
+      case _Phase.idle:
+        return PrimaryButton(
+          label: 'Generate quiz',
+          maxWidth: double.infinity,
+          onPressed: _hasInput ? _onGenerate : null,
+        );
+      case _Phase.signIn:
+        return const SizedBox.shrink(); // the card has its own buttons
+      case _Phase.generating:
+        return SecondaryButton(
+          label: 'Close',
+          maxWidth: double.infinity,
+          onPressed: () => Navigator.pop(context),
+        );
+      case _Phase.success:
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PrimaryButton(
+              label: 'Review questions',
+              maxWidth: double.infinity,
+              onPressed: () => Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      ReviewScreen(setId: _result!.setId, mode: widget.mode),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SecondaryButton(
+              label: 'Done',
+              maxWidth: double.infinity,
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        );
+      case _Phase.error:
+        final f = _failure!;
+        final (
+          String first,
+          VoidCallback onFirst,
+          String? second,
+          VoidCallback? onSecond,
+        ) = switch (f.kind) {
+          QuizFailureKind.badNotes when _file != null => (
+            'Try another file',
+            () {
+              _reset(clearFile: true);
+              _pickFile();
+            },
+            'Paste text instead',
+            () => _reset(clearFile: true),
+          ),
+          QuizFailureKind.badNotes => ('Edit my notes', _reset, null, null),
+          QuizFailureKind.quotaUsedUp => ('OK', _reset, null, null),
+          _ => ('Try again', () => _generate(_details!), 'Back', _reset),
+        };
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PrimaryButton(
+              label: first,
+              maxWidth: double.infinity,
+              onPressed: onFirst,
+            ),
+            if (second != null) ...[
+              const SizedBox(height: 16),
+              SecondaryButton(
+                label: second,
+                maxWidth: double.infinity,
+                onPressed: onSecond,
+              ),
+            ],
+          ],
+        );
+    }
   }
 }
 
 // ------------------------------------------------------------------ widgets
 
-/// A picked file, shown where the upload tile was. The X removes it.
-class _FileRow extends StatelessWidget {
-  final String name;
-  final String sizeText;
-  final VoidCallback onRemove;
+/// TEMPORARY debug (only with useFakeQuiz = true): chooses what the fake
+/// service does on the next "Generate questions". Delete with the fake.
+class _DebugScenarioPicker extends StatelessWidget {
+  final FakeScenario value;
+  final ValueChanged<FakeScenario> onChanged;
 
-  const _FileRow({
-    required this.name,
-    required this.sizeText,
-    required this.onRemove,
-  });
+  const _DebugScenarioPicker({required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.slate,
-      borderRadius: BorderRadius.circular(15),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 77),
-        padding: const EdgeInsets.fromLTRB(22, 10, 8, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: AppText.onDark,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.warningSoft,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: AppColors.warning, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'DEBUG · fake result of the next generate',
+            style: AppText.caption.copyWith(color: AppColors.warning),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final s in FakeScenario.values)
+                ChoiceChip(
+                  label: Text(s.name),
+                  selected: s == value,
+                  onSelected: (_) => onChanged(s),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The dashed "Upload a file" tile (frame 13).
+class _UploadTile extends StatelessWidget {
+  final bool busy;
+  final VoidCallback? onTap; // null while the picker is open
+
+  const _UploadTile({required this.busy, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      foregroundPainter: const _DashedBorderPainter(
+        color: AppColors.brandPrimary,
+        radius: AppRadius.lg,
+        strokeWidth: 2,
+      ),
+      child: Material(
+        color: AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: busy
+                      ? const Padding(
+                          padding: EdgeInsets.all(10),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: AppColors.brandPrimary,
+                          ),
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          child: Image.asset(
+                            'assets/images/icon_upload.png',
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const ColoredBox(
+                              color: AppColors.canvasAlt,
+                              child: Icon(
+                                Icons.upload_file_rounded,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Upload a file', style: AppText.subheading),
+                      const SizedBox(height: 2),
+                      Text(
+                        busy
+                            ? 'Reading your file… large files can take a few '
+                                  'seconds'
+                            : 'PDF, Word or text · up to 5 MB · '
+                                  '3 free quizzes a month',
+                        style: AppText.caption,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 5),
-                  Text(sizeText, style: AppText.cardCaption),
-                ],
-              ),
+                ),
+              ],
             ),
-            IconButton(
-              onPressed: onRemove,
-              tooltip: 'Remove file',
-              icon: const Icon(Icons.close_rounded, color: Colors.white),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// "(i) message" line under the status row.
-class _InfoLine extends StatelessWidget {
-  final String text;
-  const _InfoLine(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        const Icon(Icons.info_outline_rounded, size: 18, color: AppColors.ink),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: AppText.body.copyWith(fontSize: 14, color: AppColors.ink),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// "Uploading file" + spinner, with a note about the wait underneath.
-class _GeneratingBlock extends StatelessWidget {
-  const _GeneratingBlock();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          height: 77,
-          padding: const EdgeInsets.only(left: 22, right: 18),
-          decoration: BoxDecoration(
-            color: AppColors.slate,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: const Row(
-            children: [
-              Expanded(
-                child: Center(
-                  child: Text('Uploading file', style: AppText.onDark),
-                ),
-              ),
-              SizedBox(
-                width: 35,
-                height: 35,
-                child: CircularProgressIndicator(
-                  strokeWidth: 3,
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 7),
-        const _InfoLine('Generating Quiz… this can take a minute or two'),
-      ],
-    );
-  }
-}
-
-/// The finished set: name, question count, "Ready", and a Review link.
-class _SuccessBlock extends StatelessWidget {
+/// A file (or pasted notes): coloured badge, name, caption, optional X.
+/// [error] = red outline and red caption (frame 17).
+class _FileCard extends StatelessWidget {
+  final String badge;
   final String name;
-  final int questionCount;
-  final VoidCallback onReview;
+  final String caption;
+  final bool error;
+  final VoidCallback? onRemove;
 
-  const _SuccessBlock({
+  const _FileCard({
+    required this.badge,
     required this.name,
-    required this.questionCount,
-    required this.onReview,
+    required this.caption,
+    this.error = false,
+    this.onRemove,
   });
 
-  // Figma's green; not in AppColors yet (consider adding `ready`).
-  static const _ready = Color(0xFF00DE00);
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(
+          color: error ? AppColors.error : AppColors.borderSubtle,
+          width: 2,
+        ),
+      ),
+      child: Row(
+        children: [
+          _Badge(badge),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.bodyStrong,
+                ),
+                Text(
+                  caption,
+                  style: AppText.caption.copyWith(
+                    color: error ? AppColors.error : AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (onRemove != null)
+            IconButton(
+              onPressed: onRemove,
+              tooltip: 'Remove file',
+              icon: const Icon(
+                Icons.close_rounded,
+                color: AppColors.textPrimary,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The small pink "PDF" square.
+class _Badge extends StatelessWidget {
+  final String text;
+  const _Badge(this.text);
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          height: 77,
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          decoration: BoxDecoration(
-            color: AppColors.slate,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: Row(
+    return Container(
+      width: 44,
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.playerOneSoft,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Text(
+        text,
+        style: AppText.caption.copyWith(color: AppColors.playerOne),
+      ),
+    );
+  }
+}
+
+/// Frame 15's progress card. The server doesn't report its progress, so the
+/// bar moves on its own while working and fills when the quiz is ready.
+class _ProgressCard extends StatelessWidget {
+  final String badge;
+  final String name;
+  final String caption;
+  final bool done;
+  final int? questionCount;
+
+  const _ProgressCard({
+    required this.badge,
+    required this.name,
+    required this.caption,
+    required this.done,
+    this.questionCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final n = questionCount ?? 0;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.borderSubtle, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
+              _Badge(badge),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       name,
-                      style: AppText.onDark,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: AppText.bodyStrong,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '$questionCount ${questionCount == 1 ? 'question' : 'questions'}',
-                      style: AppText.cardCaption.copyWith(fontSize: 12),
-                    ),
+                    Text(caption, style: AppText.caption),
                   ],
                 ),
               ),
-              Text('Ready', style: AppText.onDark.copyWith(color: _ready)),
-              const SizedBox(width: 8),
-              const Icon(Icons.check_rounded, color: _ready, size: 18),
             ],
           ),
-        ),
-        const SizedBox(height: 8),
-        InkWell(
-          onTap: onReview,
-          child: Text(
-            'Review Questions',
-            style: AppText.body.copyWith(
-              fontSize: 14,
-              color: AppColors.ink,
-              decoration: TextDecoration.underline,
+          const SizedBox(height: 16),
+          Text(
+            done
+                ? '$n ${n == 1 ? 'question' : 'questions'} ready'
+                : 'Writing questions',
+            style: AppText.label,
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: done ? 1 : null, // null = keeps moving while we wait
+              minHeight: 12,
+              backgroundColor: AppColors.canvasAlt,
+              color: AppColors.brandPrimary,
             ),
+          ),
+          const SizedBox(height: 16),
+          const _Step(label: 'Uploaded', state: _StepState.done),
+          const SizedBox(height: 12),
+          _Step(
+            label: 'Reading your notes and writing questions',
+            state: done ? _StepState.done : _StepState.active,
+          ),
+          const SizedBox(height: 12),
+          _Step(
+            label: 'Ready to review',
+            state: done ? _StepState.done : _StepState.waiting,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _StepState { done, active, waiting }
+
+class _Step extends StatelessWidget {
+  final String label;
+  final _StepState state;
+  const _Step({required this.label, required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = switch (state) {
+      _StepState.done => Container(
+        width: 24,
+        height: 24,
+        decoration: const BoxDecoration(
+          color: AppColors.success,
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(
+          Icons.check_rounded,
+          size: 14,
+          color: AppColors.textInverse,
+        ),
+      ),
+      _StepState.active => Container(
+        width: 24,
+        height: 24,
+        decoration: const BoxDecoration(
+          color: AppColors.accent,
+          shape: BoxShape.circle,
+        ),
+      ),
+      _StepState.waiting => Container(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.borderSubtle, width: 2),
+        ),
+      ),
+    };
+    return Row(
+      children: [
+        dot,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            label,
+            style: switch (state) {
+              _StepState.active => AppText.bodyStrong,
+              _StepState.waiting => AppText.bodyMuted,
+              _StepState.done => AppText.body,
+            },
           ),
         ),
       ],
@@ -677,35 +995,193 @@ class _SuccessBlock extends StatelessWidget {
   }
 }
 
-/// "Error uploading file" row with the reason underneath.
-class _ErrorBlock extends StatelessWidget {
-  final String message;
-  const _ErrorBlock({required this.message});
-
-  // Figma's red; not in AppColors yet (consider adding `error`).
-  static const _red = Color(0xFFFF2A2A);
+/// Tugsy with a speech bubble.
+class _TugsyTip extends StatelessWidget {
+  final String text;
+  const _TugsyTip(this.text);
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
         Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 45, vertical: 28),
-          decoration: BoxDecoration(
-            color: AppColors.slate,
-            borderRadius: BorderRadius.circular(15),
+          width: 64,
+          height: 64,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            color: AppColors.playerTwoSoft,
+            shape: BoxShape.circle,
           ),
-          child: Text(
-            'Error uploading file',
-            textAlign: TextAlign.center,
-            style: AppText.onDark.copyWith(color: _red),
+          child: SvgPicture.asset(
+            'assets/images/tugsy.svg',
+            width: 49.6,
+            height: 44.64,
           ),
         ),
-        const SizedBox(height: 11),
-        _InfoLine(message),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Text(text, style: AppText.body),
+          ),
+        ),
       ],
     );
   }
+}
+
+/// Frame 14: guests sign in before their notes are uploaded.
+class _SignInCard extends StatelessWidget {
+  final bool busy;
+  final VoidCallback onGoogle;
+  final VoidCallback onNotNow;
+
+  const _SignInCard({
+    required this.busy,
+    required this.onGoogle,
+    required this.onNotNow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+      margin: const EdgeInsets.only(bottom: 4),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.borderStrong, width: 3),
+        boxShadow: AppShadows.chunky,
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 96,
+            height: 96,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: AppColors.playerTwoSoft,
+              shape: BoxShape.circle,
+            ),
+            child: SvgPicture.asset(
+              'assets/images/tugsy.svg',
+              width: 72,
+              height: 64.8,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Sign in to use your notes',
+            textAlign: TextAlign.center,
+            style: AppText.heading,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'We save quizzes made from your notes to your account, so you '
+            'can replay them anytime.',
+            textAlign: TextAlign.center,
+            style: AppText.bodyMuted,
+          ),
+          const SizedBox(height: 16),
+          // v3 "Social Button"
+          Opacity(
+            opacity: busy ? 0.6 : 1,
+            child: Container(
+              height: 56,
+              margin: const EdgeInsets.only(bottom: 4),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: AppColors.borderStrong, width: 2),
+                boxShadow: AppShadows.chunky,
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  onTap: busy ? null : onGoogle,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(
+                      children: [
+                        Image.asset(
+                          'assets/images/google_g.png',
+                          width: 24,
+                          height: 24,
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Text(
+                            'Continue with Google',
+                            style: AppText.bodyStrong,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SecondaryButton(
+            label: 'Not now',
+            maxWidth: double.infinity,
+            onPressed: onNotNow,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Draws a dashed rounded-rectangle outline (Flutter has none built in).
+class _DashedBorderPainter extends CustomPainter {
+  final Color color;
+  final double radius;
+  final double strokeWidth;
+  static const double _dash = 8;
+  static const double _gap = 5;
+
+  const _DashedBorderPainter({
+    required this.color,
+    required this.radius,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    // Inset by half the stroke so the line stays inside the edge.
+    final outline = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(strokeWidth / 2),
+          Radius.circular(radius),
+        ),
+      );
+
+    // Walk along the outline: draw a dash, skip a gap, repeat.
+    for (final metric in outline.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        canvas.drawPath(metric.extractPath(distance, distance + _dash), paint);
+        distance += _dash + _gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter old) =>
+      old.color != color ||
+      old.radius != radius ||
+      old.strokeWidth != strokeWidth;
 }

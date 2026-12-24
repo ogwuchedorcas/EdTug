@@ -8,7 +8,7 @@ class AppTheme {
 
   static ThemeData get light => ThemeData(
     useMaterial3: true,
-    fontFamily: AppType.fontFamily,
+    fontFamily: AppText.fontFamily,
     colorScheme: ColorScheme.fromSeed(seedColor: AppColors.brandPrimary),
     scaffoldBackgroundColor: AppColors.canvas,
     appBarTheme: const AppBarTheme(

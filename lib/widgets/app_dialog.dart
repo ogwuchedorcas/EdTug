@@ -1,0 +1,84 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/svg.dart';
+
+import '../theme/app_colors.dart';
+import '../theme/app_layout.dart';
+import '../theme/app_text.dart';
+import 'danger_button.dart';
+import 'primary_button.dart';
+
+/// The v3 confirm dialog (frame 26 "End tug?"): Tugsy on top, a title, a
+/// message, a yellow "stay" button and a red "do it" button.
+/// Returns true only if the player taps the red button.
+Future<bool> showAppConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = 'Keep playing',
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    barrierColor: AppColors.surfaceInverse.withAlpha(150),
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.all(20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: AppColors.borderStrong, width: 3),
+            boxShadow: AppShadows.chunky,
+          ),
+          // Scrolls if a short landscape screen can't fit it all.
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 96,
+                  height: 96,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: AppColors.playerTwoSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: SvgPicture.asset(
+                    'assets/images/tugsy.svg',
+                    width: 72,
+                    height: 64.8,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(title, textAlign: TextAlign.center, style: AppText.heading),
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: AppText.bodyMuted,
+                ),
+                const SizedBox(height: 16),
+                PrimaryButton(
+                  label: cancelLabel,
+                  maxWidth: double.infinity,
+                  onPressed: () => Navigator.pop(ctx, false),
+                ),
+                const SizedBox(height: 12),
+                DangerButton(
+                  label: confirmLabel,
+                  maxWidth: double.infinity,
+                  onPressed: () => Navigator.pop(ctx, true),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  return result ?? false; // tapping outside counts as "stay"
+}

@@ -3,8 +3,11 @@ import 'package:edtug/core/models/subject.dart';
 import 'package:edtug/core/models/topic.dart';
 import 'package:edtug/providers/content_provider.dart';
 import 'package:edtug/screens/match_setup_screen.dart';
+import 'package:edtug/screens/mode_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/models/question.dart';
 
 import '../core/models/quiz_set.dart';
 import '../providers/quiz_providers.dart';
@@ -12,19 +15,20 @@ import '../theme/app_background.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../widgets/primary_button.dart';
-import '../widgets/screen_frame.dart';
+import '../theme/app_layout.dart';
+import '../widgets/app_dialog.dart';
+import '../widgets/secondary_button.dart';
+import '../widgets/sky_header.dart';
 
-// Figma colours for the question rows (consider adding these to AppColors).
-const _rowMint = Color(0xFFCFEBD9);
-const _rowInk = Color(0xFF1B1D2A);
-const _rowCream = Color(0xFFFFF8EE);
-
-/// Lets the player check an AI-made set and delete questions that look wrong.
-/// It is opened with a set id and reads the set from setsProvider, so every
-/// delete shows up here as soon as the list is refreshed.
+/// Frame 18: check an AI-made set before playing it.
+///
+/// Tapping the bin only MARKS a question as removed (with Undo); nothing is
+/// deleted until "Save & play" or "Save for later". Leaving with the back
+/// button discards the marks. The set is read from setsProvider, so it
+/// refreshes after saving.
 class ReviewScreen extends ConsumerStatefulWidget {
   final String setId;
-  final MatchMode mode;
+  final MatchMode? mode; // null = ask on the Mode screen
   const ReviewScreen({super.key, required this.setId, required this.mode});
 
   @override
@@ -32,46 +36,31 @@ class ReviewScreen extends ConsumerStatefulWidget {
 }
 
 class _ReviewScreenState extends ConsumerState<ReviewScreen> {
-  bool _busy = false; // true while a delete is in flight
+  final Set<String> _removed = {}; // question ids marked for removal
+  bool _busy = false; // true while saving
 
   void _say(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<bool> _confirm({
-    required String title,
-    required String body,
-    required String action,
-  }) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    );
-    return ok == true;
-  }
+  /// Deletes the marked questions (or the whole set if none are left).
+  /// Returns false if something failed.
+  Future<bool> _save(QuizSet quizSet) async {
+    if (_removed.isEmpty) return true;
 
-  Future<void> _deleteQuestion(String questionId) async {
-    if (_busy) return;
-    final sure = await _confirm(
-      title: 'Delete this question?',
-      body: 'This can’t be undone.',
-      action: 'Delete',
-    );
-    if (!sure || !mounted) return;
+    final keepsNone = _removed.length >= quizSet.questions.length;
+    if (keepsNone) {
+      final sure = await showAppConfirm(
+        context,
+        title: 'Delete this set?',
+        message: 'You removed every question, so the whole set will be '
+            'deleted. This can\'t be undone.',
+        confirmLabel: 'Delete set',
+        cancelLabel: 'Go back',
+      );
+      if (!sure || !mounted) return false;
+    }
 
     // Grab these before the wait; `ref` must not be used if we get closed.
     final service = ref.read(quizServiceProvider);
@@ -79,41 +68,40 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
     setState(() => _busy = true);
     try {
-      await service.deleteQuestion(setId: widget.setId, questionId: questionId);
+      if (keepsNone) {
+        await service.deleteSet(widget.setId);
+      } else {
+        for (final id in _removed) {
+          await service.deleteQuestion(setId: widget.setId, questionId: id);
+        }
+      }
       container.invalidate(setsProvider); // retake the "photo" of the list
+      _removed.clear();
+      return true;
     } catch (_) {
-      if (mounted) _say('Could not delete that question. Please try again.');
+      if (mounted) _say('Could not save your changes. Please try again.');
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _deleteSet() async {
-    if (_busy) return;
-    final sure = await _confirm(
-      title: 'Delete this set?',
-      body: 'The whole set will be removed. This can’t be undone.',
-      action: 'Delete',
-    );
-    if (!sure || !mounted) return;
+  Future<void> _saveForLater(QuizSet quizSet) async {
+    if (await _save(quizSet) && mounted) Navigator.pop(context);
+  }
 
-    final service = ref.read(quizServiceProvider);
-    final container = ProviderScope.containerOf(context, listen: false);
-
-    setState(() => _busy = true);
-    try {
-      await service.deleteSet(widget.setId);
-      container.invalidate(setsProvider);
-      if (mounted) Navigator.pop(context); // the set is gone: leave
-    } catch (_) {
-      if (mounted) _say('Could not delete the set. Please try again.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  Future<void> _saveAndPlay(QuizSet quizSet) async {
+    // Play only what's kept (the list refresh may still be on its way).
+    final kept = [
+      for (final q in quizSet.questions)
+        if (!_removed.contains(q.id)) q,
+    ];
+    if (!await _save(quizSet) || !mounted) return;
+    _startQuiz(quizSet, kept);
   }
 
   /// Plays the set by dressing it up as a Topic the existing screens understand.
-  void _startQuiz(QuizSet quizSet) {
+  void _startQuiz(QuizSet quizSet, List<Question> questions) {
     // The set's real Subject, if the subject list is loaded.
     final subjects = ref
         .read(subjectsProvider)
@@ -137,19 +125,21 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       subjectId: quizSet.subject,
       name: quizSet.name,
       order: 0,
-      questionCount: quizSet.questionCount,
+      questionCount: questions.length,
       contentVersion: 1,
     );
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) =>  MatchSetupScreen(
-          subject: subject,
-          topic: topic,
-          mode: widget.mode,
-          questions: quizSet.questions,
-        ),
+        builder: (_) => widget.mode == null
+            ? ModeScreen(subject: subject, topic: topic, questions: questions)
+            : MatchSetupScreen(
+                subject: subject,
+                topic: topic,
+                mode: widget.mode!,
+                questions: questions,
+              ),
       ),
     );
   }
@@ -157,153 +147,244 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final sets = ref.watch(setsProvider);
+    final maxWidth = AppLayout.menuMaxWidth(context);
 
-    return Scaffold(
-      body: ScreenFrame(
-        backdrop: AppBackdrop.detail,
-        horizontalPadding: 35,
-        child: sets.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, _) => Center(
-            child: Text('Could not load this set.', style: AppText.body),
-          ),
-          data: (list) {
-            QuizSet? quizSet;
-            for (final s in list) {
-              if (s.id == widget.setId) quizSet = s;
-            }
-            if (quizSet == null) {
-              return Center(
-                child: Text(
-                  'This set is no longer available.',
-                  style: AppText.body,
-                ),
-              );
-            }
-            return _buildSet(quizSet);
-          },
-        ),
-      ),
+    QuizSet? quizSet;
+    final list = sets.when(
+      data: (l) => l,
+      loading: () => null,
+      error: (_, _) => null,
     );
-  }
+    for (final s in list ?? <QuizSet>[]) {
+      if (s.id == widget.setId) quizSet = s;
+    }
 
-  Widget _buildSet(QuizSet quizSet) {
-    final questions = quizSet.questions;
+    final questions = quizSet?.questions ?? const <Question>[];
+    final kept = questions.where((q) => !_removed.contains(q.id)).length;
 
-    return Column(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 29),
-                Text(
-                  'Review questions',
-                  style: AppText.title.copyWith(color: AppColors.ink),
+    Widget body;
+    if (sets.isLoading && list == null) {
+      body = const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    } else if (sets.hasError && list == null) {
+      body = const Text('Could not load this set.', style: AppText.bodyMuted);
+    } else if (quizSet == null) {
+      body = const Text(
+        'This set is no longer available.',
+        style: AppText.bodyMuted,
+      );
+    } else {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // "4 of 5 kept"
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: const ShapeDecoration(
+              color: AppColors.successSoft,
+              shape: StadiumBorder(),
+            ),
+            child: Text(
+              '$kept of ${questions.length} kept',
+              style: AppText.label.copyWith(color: AppColors.success),
+            ),
+          ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < questions.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            _ReviewRow(
+              question: questions[i],
+              removed: _removed.contains(questions[i].id),
+              onToggle: _busy
+                  ? null
+                  : () => setState(() {
+                      final id = questions[i].id;
+                      if (!_removed.remove(id)) _removed.add(id);
+                    }),
+            ),
+          ],
+        ],
+      );
+    }
+
+    final set = quizSet;
+    return Scaffold(
+      body: AppBackground(
+        backdrop: AppBackdrop.decor,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    const SkyHeader(
+                      title: 'Review questions',
+                      subtitle: 'AI can make mistakes. Keep the good ones — '
+                          'tap the bin to remove any you don\'t want.',
+                    ),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxWidth),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+                          child: body,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'AI can make mistakes. Delete anything that looks wrong.',
-                  style: AppText.body.copyWith(fontSize: 14),
-                ),
-                const SizedBox(height: 40),
-                if (questions.isEmpty) ...[
-                  Text('No questions left in this set.', style: AppText.body),
-                  const SizedBox(height: 12),
-                  InkWell(
-                    onTap: _busy ? null : _deleteSet,
-                    child: Text(
-                      'Delete this set',
-                      style: AppText.body.copyWith(
-                        fontSize: 14,
-                        color: AppColors.ink,
-                        decoration: TextDecoration.underline,
+              ),
+            ),
+            if (set != null)
+              SafeArea(
+                top: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxWidth),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PrimaryButton(
+                            label: _busy ? 'Saving...' : 'Save & play',
+                            maxWidth: double.infinity,
+                            // Nothing to play when every question is removed.
+                            onPressed: _busy || kept == 0
+                                ? null
+                                : () => _saveAndPlay(set),
+                          ),
+                          const SizedBox(height: 16),
+                          SecondaryButton(
+                            label: 'Save for later',
+                            maxWidth: double.infinity,
+                            onPressed: _busy ? null : () => _saveForLater(set),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ],
-                for (var i = 0; i < questions.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 12),
-                  _QuestionRow(
-                    text: questions[i].questionText,
-                    onDelete: _busy
-                        ? null
-                        : () => _deleteQuestion(questions[i].id),
-                  ),
-                ],
-                const SizedBox(height: 24),
-              ],
-            ),
-          ),
+                ),
+              ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 40),
-          child: PrimaryButton(
-            label: 'Start quiz',
-            height: 56,
-            maxWidth: 370,
-            // null = disabled: nothing to play when the set is empty.
-            onPressed: questions.isEmpty
-                ? null
-                : () => _startQuiz(quizSet), // play the set as a quiz
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-/// One question: mint card, thick dark border, hard shadow, trash button.
-class _QuestionRow extends StatelessWidget {
-  final String text;
-  final VoidCallback? onDelete; // null = disabled (a delete is in flight)
+/// v3 "Review Row": the question, its answer, a green check and a bin.
+/// Removed = pink with "Undo".
+class _ReviewRow extends StatelessWidget {
+  final Question question;
+  final bool removed;
+  final VoidCallback? onToggle; // null while saving
 
-  const _QuestionRow({required this.text, required this.onDelete});
+  const _ReviewRow({
+    required this.question,
+    required this.removed,
+    required this.onToggle,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(minHeight: 70),
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      margin: const EdgeInsets.only(bottom: 4), // room for the shadow
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       decoration: BoxDecoration(
-        color: _rowMint,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _rowInk, width: 3),
-        boxShadow: const [BoxShadow(color: _rowInk, offset: Offset(0, 4))],
+        color: removed ? AppColors.errorSoft : AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(
+          color: removed ? AppColors.error : AppColors.borderStrong,
+          width: 2,
+        ),
+        boxShadow: AppShadows.chunky,
       ),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              text,
-              style: AppText.question.copyWith(fontSize: 14, color: _rowInk),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  question.questionText,
+                  style: AppText.bodyStrong.copyWith(
+                    color: removed
+                        ? AppColors.textSecondary
+                        : AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  removed
+                      ? 'Removed — tap undo to keep'
+                      : 'Answer: ${question.correctAnswer}',
+                  style: AppText.caption.copyWith(
+                    color: removed ? AppColors.error : AppColors.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          Opacity(
-            opacity: onDelete == null ? 0.5 : 1,
-            child: Material(
-              color: _rowCream,
+          const SizedBox(width: 10),
+          if (removed)
+            Material(
+              color: AppColors.surface,
+              shape: const StadiumBorder(
+                side: BorderSide(color: AppColors.error, width: 2),
+              ),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: onToggle,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Text(
+                    'Undo',
+                    style: AppText.label.copyWith(color: AppColors.error),
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(
+                color: AppColors.success,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.check_rounded,
+                size: 20,
+                color: AppColors.textInverse,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Material(
+              color: AppColors.surface,
               shape: const CircleBorder(
-                side: BorderSide(color: _rowInk, width: 3),
+                side: BorderSide(color: AppColors.borderSubtle, width: 2),
               ),
               child: InkWell(
                 customBorder: const CircleBorder(),
-                onTap: onDelete,
+                onTap: onToggle,
                 child: const SizedBox(
                   width: 44,
                   height: 44,
-                  // Placeholder until the Figma trash icon is exported.
                   child: Icon(
                     Icons.delete_outline_rounded,
-                    size: 22,
-                    color: _rowInk,
+                    size: 20,
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

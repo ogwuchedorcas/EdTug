@@ -1,21 +1,41 @@
-import 'dart:math';
-
-import 'package:edtug/theme/app_background.dart';
 import 'package:edtug/widgets/avatar.dart';
-import 'package:edtug/widgets/sunburst_underlay.dart';
+import 'package:edtug/widgets/result_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/svg.dart';
 
 import '../core/models/match_state.dart';
 import '../providers/match_provider.dart';
+import '../providers/progress_provider.dart';
 import '../theme/app_text.dart';
-import '../widgets/primary_button.dart';
-import '../widgets/screen_frame.dart';
-import '../widgets/secondary_button.dart';
+import '../theme/app_colors.dart';
 
+/// Frames 27-29 (won / lost / draw) for local and vs Tugsy matches.
+/// "Review N missed questions" and "Avg. time" from the frames aren't built
+/// (the game doesn't record either yet); the third stat is "Answered".
 class GameOverScreen extends ConsumerWidget {
   final MatchState match;
   const GameOverScreen({super.key, required this.match});
+
+  /// "Goal 2 complete!" when this match finished a goal.
+  static Widget? _goalNote(WidgetRef ref) {
+    final done = ref.read(progressProvider.notifier).justCompletedGoal;
+    if (done == null) return null;
+    final next = ref.watch(progressProvider).goalTarget;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.successSoft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.success, width: 2),
+      ),
+      child: Text(
+        '🎯 Goal $done complete! Next goal: $next matches.',
+        textAlign: TextAlign.center,
+        style: AppText.label.copyWith(color: AppColors.success),
+      ),
+    );
+  }
 
   void _goHome(BuildContext context, WidgetRef ref) {
     // Leave first, then forget the match, so nothing flashes in between.
@@ -23,17 +43,27 @@ class GameOverScreen extends ConsumerWidget {
     ref.read(matchProvider.notifier).clearMatch();
   }
 
-  String _headline(Player? winner, String nameOne, String nameTwo) =>
-      switch (winner) {
-        Player.one => '$nameOne won the tug!',
-        Player.two => '$nameTwo won the tug!',
-        null => "It's a tie!",
-      };
+  /// Whose stats a local match shows: the winner, or on a draw the better
+  /// accuracy (still level = Player 1).
+  static Player _featured(MatchState match, Player? winner) {
+    if (winner != null) return winner;
+    double acc(PlayerProgress p) =>
+        p.answered == 0 ? 0 : p.score / p.answered;
+    return acc(match.playerTwo) > acc(match.playerOne)
+        ? Player.two
+        : Player.one;
+  }
 
-  String _subline(Player? winner, bool vsAi) {
-    if (winner == null) return 'Evenly matched';
-    if (winner == Player.two && vsAi) return 'Good try, go again!';
-    return 'Great work';
+  /// Accuracy, best combo and questions answered for one player.
+  static List<ResultStat> _stats(PlayerProgress p) {
+    final accuracy = p.answered == 0
+        ? 0
+        : (p.score * 100 / p.answered).round();
+    return [
+      ('$accuracy%', 'Accuracy'),
+      ('×${p.bestStreak}', 'Best combo'),
+      ('${p.answered}', 'Answered'),
+    ];
   }
 
   @override
@@ -43,19 +73,63 @@ class GameOverScreen extends ConsumerWidget {
     final vsAi = notifier.isVsAi;
 
     final nameOne = config?.playerOneName ?? 'You';
-    final nameTwo = config?.playerTwoName ?? 'Player 2';
+    final nameTwo = vsAi ? 'Tugsy' : (config?.playerTwoName ?? 'Player 2');
     final avatarOne = config?.playerOneAvatar ?? '🦊';
     final avatarTwo = config?.playerTwoAvatar ?? '🐸';
+    final winner = match.winner;
 
-    // Two humans: each player's stats sit under their own score.
-    // Versus the AI: one centred block, as in the design.
-    final statsUnderPlayers = !vsAi;
-    // Rays only when someone is celebrating: any win in local play, or a
-    // win for the human against the AI.
-    final celebrate =
-        match.winner != null && !(vsAi && match.winner == Player.two);
-    final size = MediaQuery.sizeOf(context);
-    final scale = min(max(size.width / 440, size.height / 956), 1.1);
+    // Won / lost / draw, always from player one's side against Tugsy; in a
+    // local match someone always "won" unless it's a draw.
+    final kind = winner == null
+        ? ResultKind.draw
+        : (vsAi && winner == Player.two)
+        ? ResultKind.lost
+        : ResultKind.won;
+
+    final winnerName = winner == Player.one ? nameOne : nameTwo;
+    final winnerStreak = winner == Player.two
+        ? match.playerTwo.bestStreak
+        : match.playerOne.bestStreak;
+
+    final (String title, String subtitle) = switch (kind) {
+      ResultKind.won when vsAi => (
+        'You won the tug!',
+        winnerStreak >= 2
+            ? 'Great pulling, $nameOne — best streak ×$winnerStreak!'
+            : 'Great pulling, $nameOne!',
+      ),
+      ResultKind.won => (
+        '$winnerName won the tug!',
+        winnerStreak >= 2
+            ? 'Great pulling, $winnerName — best streak ×$winnerStreak!'
+            : 'Great pulling, $winnerName!',
+      ),
+      ResultKind.lost => (
+        'Tugsy won this time',
+        'So close! Tug again and pull back harder.',
+      ),
+      ResultKind.draw => (
+        'It\'s a draw!',
+        'Perfectly balanced. Rematch to break the tie?',
+      ),
+    };
+
+    final left = ResultSide(
+      avatar: Text(avatarOne, style: const TextStyle(fontSize: 48)),
+      avatarColor: AppColors.accentSoft,
+      name: vsAi ? 'You' : nameOne,
+      score: match.playerOne.score,
+    );
+    final right = ResultSide(
+      avatar: vsAi
+          ? SvgPicture.asset('assets/images/tugsy.svg', width: 76, height: 68.4)
+          : Text(avatarTwo, style: const TextStyle(fontSize: 48)),
+      avatarColor: vsAi
+          ? AppColors.playerTwoSoft
+          : AvatarPicker.colorFor(avatarTwo),
+      name: nameTwo,
+      score: match.playerTwo.score,
+    );
 
     return PopScope(
       // The system back button does the same as "Back to home".
@@ -63,165 +137,27 @@ class GameOverScreen extends ConsumerWidget {
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _goHome(context, ref);
       },
-      child: Scaffold(
-        body: ScreenFrame(
-          backdrop: AppBackdrop.result,
-          underlay: celebrate
-              ? SunburstUnderlay(
-                  asset: 'assets/images/sunburst.svg',
-                  centerY: 238 * scale,
-                )
-              : null,
-          showBackButton: false,
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                const SizedBox(height: 60),
-                Text(
-                  _headline(match.winner, nameOne, nameTwo),
-                  textAlign: TextAlign.center,
-                  style: AppText.title,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  _subline(match.winner, vsAi),
-                  style: AppText.resultSubtitle,
-                ),
-                const SizedBox(height: 36),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: _PlayerResult(
-                        avatar: avatarOne,
-                        name: nameOne,
-                        score: match.playerOne.score,
-                        stats: statsUnderPlayers ? match.playerOne : null,
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.only(top: 38),
-                      child: Text('vs', style: AppText.title),
-                    ),
-                    Expanded(
-                      child: _PlayerResult(
-                        avatar: avatarTwo,
-                        name: nameTwo,
-                        score: match.playerTwo.score,
-                        stats: statsUnderPlayers ? match.playerTwo : null,
-                      ),
-                    ),
-                  ],
-                ),
-                if (!statsUnderPlayers) ...[
-                  const SizedBox(height: 44),
-                  _StatsBlock(progress: match.playerOne),
-                ],
-                const SizedBox(height: 44),
-                PrimaryButton(
-                  label: 'Tug again',
-                  height: 63,
-                  maxWidth: 360,
-                  onPressed: () => ref.read(matchProvider.notifier).rematch(),
-                ),
-                const SizedBox(height: 36),
-                SecondaryButton(
-                  label: 'Back to home',
-                  height: 63,
-                  maxWidth: 360,
-                  onPressed: () => _goHome(context, ref),
-                ),
-                const SizedBox(height: 40),
+      child: ResultLayout(
+        kind: kind,
+        title: title,
+        subtitle: subtitle,
+        left: left,
+        right: right,
+        leftWon: winner == null ? null : winner == Player.one,
+        // vs Tugsy: your stats. Local: only the winner's (on a draw, the
+        // player with the better accuracy), headed with their name.
+        statCards: vsAi
+            ? [(null, _stats(match.playerOne))]
+            : [
+                _featured(match, winner) == Player.one
+                    ? (nameOne, _stats(match.playerOne))
+                    : (nameTwo, _stats(match.playerTwo)),
               ],
-            ),
-          ),
-        ),
+        note: _goalNote(ref),
+        primaryLabel: 'Tug again',
+        onPrimary: () => ref.read(matchProvider.notifier).rematch(),
+        onHome: () => _goHome(context, ref),
       ),
-    );
-  }
-}
-
-class _PlayerResult extends StatelessWidget {
-  final String avatar;
-  final String name;
-  final int score;
-  final PlayerProgress? stats; // shown under the name when not null
-
-  const _PlayerResult({
-    required this.avatar,
-    required this.name,
-    required this.score,
-    this.stats,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final s = stats;
-
-    return Column(
-      children: [
-        Container(
-          width: 100,
-          height: 100,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AvatarPicker.colorFor(avatar),
-            shape: BoxShape.circle,
-          ),
-          child: Text(avatar, style: const TextStyle(fontSize: 40)),
-        ),
-        const SizedBox(height: 30),
-        Text('$score', style: AppText.bigNumber),
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.label,
-        ),
-        if (s != null) ...[
-          const SizedBox(height: 28),
-          _StatsBlock(progress: s, compact: true),
-        ],
-      ],
-    );
-  }
-}
-
-/// "11 / 14  answered correctly" plus the best streak.
-/// [compact] is the smaller version used under each player in local matches.
-class _StatsBlock extends StatelessWidget {
-  final PlayerProgress progress;
-  final bool compact;
-
-  const _StatsBlock({required this.progress, this.compact = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final big = compact
-        ? AppText.statBig.copyWith(fontSize: 26)
-        : AppText.statBig;
-    final small = compact ? AppText.stat.copyWith(fontSize: 16) : AppText.stat;
-
-    return Column(
-      children: [
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(text: '${progress.score} /', style: big),
-              TextSpan(text: ' ${progress.answered}', style: small),
-            ],
-          ),
-        ),
-        Text(
-          compact ? 'answered correctly' : 'questions answered correctly',
-          textAlign: TextAlign.center,
-          style: small,
-        ),
-        if (progress.bestStreak >= 2) ...[
-          SizedBox(height: compact ? 10 : 20),
-          Text('×${progress.bestStreak} Combos', style: small),
-        ],
-      ],
     );
   }
 }

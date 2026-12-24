@@ -1,10 +1,14 @@
 import 'dart:math';
 
 import 'package:edtug/theme/app_colors.dart';
+import 'package:edtug/theme/app_layout.dart';
 import 'package:edtug/theme/app_text.dart';
 import 'package:flutter/material.dart';
 
-enum OptionState { idle, correct, wrong, reveal }
+/// idle = waiting for a tap; correct / wrong = the option the player
+/// tapped; reveal = the right answer shown after a wrong tap; dimmed = the
+/// other options while a result is showing (v3 "Dimmed").
+enum OptionState { idle, correct, wrong, reveal, dimmed }
 
 /// Text that wraps at the width it is given and, if it is still too tall for
 /// its space, shrinks as one block until it fits. It never grows.
@@ -71,54 +75,118 @@ class OptionRow extends StatelessWidget {
     this.onPressed,
   });
 
+  /// v3 letter-badge colours: A sky, B berry, C grass, D sun.
+  static Color _letterColor(String letter) => switch (letter) {
+    'A' => AppColors.sky,
+    'B' => AppColors.berry,
+    'C' => AppColors.grass,
+    'D' => AppColors.sun,
+    _ => AppColors.accentSoft,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final Color? fill = switch (state) {
-      OptionState.correct || OptionState.reveal => AppColors.green,
-      OptionState.wrong => AppColors.wrong,
-      OptionState.idle => null,
+    // v3 "Answer Button". Idle letters each have their own colour
+    // (A sky, B berry, C grass, D sun) with dark text; Correct / Incorrect
+    // turn the badge green / red with white text. A revealed right answer
+    // uses the Correct look (plus a pulse below).
+    final (
+      Color fill,
+      Color border,
+      double borderWidth,
+      Color badge,
+      Color letterColor,
+      Color textColor,
+    ) = switch (state) {
+      OptionState.correct || OptionState.reveal => (
+        AppColors.successSoft,
+        AppColors.success,
+        3.0,
+        AppColors.success,
+        AppColors.textInverse,
+        AppColors.textPrimary,
+      ),
+      OptionState.wrong => (
+        AppColors.errorSoft,
+        AppColors.error,
+        3.0,
+        AppColors.error,
+        AppColors.textInverse,
+        AppColors.textPrimary,
+      ),
+      OptionState.dimmed => (
+        AppColors.canvasAlt,
+        AppColors.borderSubtle,
+        2.0,
+        AppColors.textDisabled,
+        AppColors.textInverse,
+        AppColors.textDisabled,
+      ),
+      OptionState.idle => (
+        AppColors.surface,
+        AppColors.borderSubtle,
+        2.0,
+        _letterColor(letter),
+        AppColors.textPrimary,
+        AppColors.textPrimary,
+      ),
     };
-    final textColor = fill == null ? AppColors.ink : Colors.white;
+    final IconData? mark = switch (state) {
+      OptionState.correct || OptionState.reveal => Icons.check_rounded,
+      OptionState.wrong => Icons.close_rounded,
+      OptionState.idle || OptionState.dimmed => null,
+    };
+    final dimmed = state == OptionState.dimmed;
 
     final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Material(
-        color: fill ?? Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.ink,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    letter,
-                    style: const TextStyle(
-                      fontFamily: AppText.fontFamily,
-                      fontSize: 13,
-                      color: Colors.white,
-                      height: 1,
+      // Room below for the 4 px chunky shadow.
+      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      child: Container(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: border, width: borderWidth),
+          boxShadow: dimmed ? null : AppShadows.chunky,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 16, 6),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: badge,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      letter,
+                      style: AppText.label.copyWith(
+                        color: letterColor,
+                        height: 1,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: FitText(
-                    text: label,
-                    style: AppText.option.copyWith(color: textColor),
-                    alignment: Alignment.centerLeft,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FitText(
+                      text: label,
+                      style: AppText.bodyStrong.copyWith(color: textColor),
+                      alignment: Alignment.centerLeft,
+                    ),
                   ),
-                ),
-              ],
+                  if (mark != null) ...[
+                    const SizedBox(width: 8),
+                    Icon(mark, color: border, size: 22),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -159,9 +227,9 @@ class NumberPad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget digit(String d) => _PadKey(
-      color: AppColors.navy,
+      color: AppColors.brandPrimary,
       onPressed: enabled ? () => onDigit(d) : null,
-      child: Text(d, style: AppText.padKey),
+      child: Text(d, style: AppText.headingInverse),
     );
 
     // One row of keys, 10px apart, each stretched to share the width.
@@ -179,24 +247,29 @@ class NumberPad extends StatelessWidget {
     return Column(
       children: [
         row([digit('1'), digit('2'), digit('3')]),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         row([digit('4'), digit('5'), digit('6')]),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         row([digit('7'), digit('8'), digit('9')]),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         row([
           _PadKey(
-            color: AppColors.green,
+            color: AppColors.success,
             onPressed: enabled ? onSubmit : null,
-            child: const Icon(Icons.check, color: Colors.white, size: 26),
+            child: const Icon(
+              Icons.check_rounded,
+              color: AppColors.textInverse,
+              size: 26,
+            ),
           ),
           digit('0'),
           _PadKey(
-            color: AppColors.deleteKey,
+            color: AppColors.surfaceSubtle,
+            outlined: true,
             onPressed: enabled ? onBackspace : null,
             child: const Icon(
               Icons.backspace_outlined,
-              color: AppColors.deleteKeyText,
+              color: AppColors.textPrimary,
               size: 22,
             ),
           ),
@@ -209,21 +282,38 @@ class NumberPad extends StatelessWidget {
 class _PadKey extends StatelessWidget {
   final Color color;
   final Widget child;
+  final bool outlined; // the Delete key has a dark outline
   final VoidCallback? onPressed; // null = disabled
 
-  const _PadKey({required this.color, required this.child, this.onPressed});
+  const _PadKey({
+    required this.color,
+    required this.child,
+    this.outlined = false,
+    this.onPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
+    // v3 "Keypad Key": radius sm, chunky shadow.
     return Opacity(
       opacity: onPressed == null ? 0.5 : 1,
-      child: Material(
-        color: color,
-        borderRadius: BorderRadius.circular(5),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(5),
-          onTap: onPressed,
-          child: Center(child: child),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 4), // room for the shadow
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: outlined
+              ? Border.all(color: AppColors.borderStrong, width: 2)
+              : null,
+          boxShadow: AppShadows.chunky,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: onPressed,
+            child: Center(child: child),
+          ),
         ),
       ),
     );

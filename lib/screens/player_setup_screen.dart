@@ -1,16 +1,21 @@
 import 'package:edtug/theme/app_background.dart';
+import 'package:edtug/theme/app_colors.dart';
+import 'package:edtug/theme/app_layout.dart';
 import 'package:edtug/theme/app_text.dart';
+import 'package:edtug/widgets/app_chip.dart';
 import 'package:edtug/widgets/avatar.dart';
 import 'package:edtug/widgets/primary_button.dart';
-import 'package:edtug/widgets/screen_frame.dart';
+import 'package:edtug/widgets/round_back_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/models/player_profile.dart';
 import '../providers/profile_providers.dart';
 
+/// Frame 03 Player setup: name, avatar and age group.
 class PlayerSetupScreen extends ConsumerStatefulWidget {
-  const PlayerSetupScreen({super.key});
+  final bool showBackButton;
+  const PlayerSetupScreen({super.key, this.showBackButton = true});
 
   @override
   ConsumerState<PlayerSetupScreen> createState() => _PlayerSetupScreenState();
@@ -19,7 +24,11 @@ class PlayerSetupScreen extends ConsumerStatefulWidget {
 class _PlayerSetupScreenState extends ConsumerState<PlayerSetupScreen> {
   final _name = TextEditingController();
   int _avatarIndex = 0;
-  AgeBracket _age = AgeBracket.teens; // Figma shows 12-16 selected
+  AgeBracket _age = AgeBracket.kids; // frame 03 shows 7–11 selected
+
+  // Frame height of the sky-blue band at the top (it sits behind the status
+  // bar, back button and header).
+  static const double _bandHeight = 226;
 
   @override
   void initState() {
@@ -50,123 +59,141 @@ class _PlayerSetupScreenState extends ConsumerState<PlayerSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final maxWidth = AppLayout.menuMaxWidth(context);
+
     return Scaffold(
-      body: ScreenFrame(
+      body: AppBackground(
         backdrop: AppBackdrop.decor,
-        showBackButton: false,
-        child: Column(
+        child: Stack(
           children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 40),
-                    const Text('Pick your player', style: AppText.heading),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'This is how friends will see you when you tug.',
-                      style: AppText.body,
-                    ),
-                    const SizedBox(height: 28),
-                    const Text('Your name', style: AppText.label),
-                    const SizedBox(height: 11),
-                    TextField(
-                      controller: _name,
-                      maxLength: 16,
-                      textCapitalization: TextCapitalization.words,
-                      style: AppText.input,
-                      decoration: InputDecoration(
-                        hintText: 'e.g. Dokie',
-                        counterText: '',
-                        filled: true,
-                        fillColor: Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 21,
-                          vertical: 16,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    const Text('Choose an avatar', style: AppText.label),
-                    const SizedBox(height: 16),
-                    Center(
-                      child: AvatarPicker(
-                        selectedIndex: _avatarIndex,
-                        onChanged: (i) => setState(() => _avatarIndex = i),
-                        size: 100,
-                        spacing: 24,
-                        runSpacing: 28,
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    const Text('Age', style: AppText.label),
-                    const SizedBox(height: 12),
-                    Row(
+            // Header band, in front of the decor but behind the content.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: _bandHeight,
+              child: const HeaderBand(color: AppColors.sky),
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (final b in AgeBracket.values) ...[
-                          if (b != AgeBracket.values.first)
-                            const SizedBox(width: 14),
-                          Expanded(
-                            child: _AgePill(
-                              label: b.label.replaceAll('-', ' - '),
-                              selected: b == _age,
-                              onTap: () => setState(() => _age = b),
-                            ),
-                          ),
-                        ],
+                        Expanded(child: SingleChildScrollView(child: _form())),
+                        const SizedBox(height: 16),
+                        PrimaryButton(
+                          label: 'Continue',
+                          onPressed: _valid ? _save : null,
+                          maxWidth: double.infinity,
+                        ),
+                        const SizedBox(height: 32),
                       ],
                     ),
-                    const SizedBox(height: 24),
-                  ],
+                  ),
                 ),
               ),
             ),
-            PrimaryButton(
-              label: 'Enter EDTug',
-              onPressed: _valid ? _save : null,
-            ),
-            const SizedBox(height: 40),
           ],
         ),
       ),
     );
   }
-}
 
-class _AgePill extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _AgePill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 55,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: const Color(0xFF40434B),
-          borderRadius: BorderRadius.circular(28),
-          // Always 3px wide so selecting doesn't shift the layout.
-          border: Border.all(
-            color: selected ? const Color(0xFF3DD16F) : Colors.transparent,
-            width: 3,
+  Widget _form() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        if (widget.showBackButton) ...[
+          const RoundBackButton(),
+          const SizedBox(height: 24),
+        ] else
+          const SizedBox(height: 40),
+        // Header
+        const Text('Pick your player', style: AppText.title),
+        const SizedBox(height: 6),
+        const Text(
+          'This is how friends will see you when you tug.',
+          style: AppText.body,
+        ),
+        const SizedBox(height: 22 + 24),
+        // Name (v3 "Text Field")
+        const Text('Your name', style: AppText.label),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _name,
+          maxLength: 16,
+          textCapitalization: TextCapitalization.words,
+          style: AppText.body,
+          cursorColor: AppColors.brandPrimary,
+          decoration: InputDecoration(
+            hintText: 'e.g. Dokie',
+            hintStyle: AppText.body.copyWith(color: AppColors.textDisabled),
+            counterText: '',
+            filled: true,
+            fillColor: AppColors.surface,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(
+                color: AppColors.borderSubtle,
+                width: 2,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(
+                color: AppColors.brandPrimary,
+                width: 3,
+              ),
+            ),
           ),
         ),
-        child: Text(label, style: AppText.label.copyWith(color: Colors.white)),
-      ),
+        const SizedBox(height: 24),
+        // Avatar picker
+        const Text('Choose an avatar', style: AppText.label),
+        const SizedBox(height: 12),
+        Center(
+          child: ConstrainedBox(
+            // Frame: 325 px wide, so the eight avatars make two rows of four.
+            constraints: const BoxConstraints(maxWidth: 325),
+            child: AvatarPicker(
+              selectedIndex: _avatarIndex,
+              onChanged: (i) => setState(() => _avatarIndex = i),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        // Age group
+        const Text('Age group', style: AppText.label),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            for (final b in AgeBracket.values)
+              AppChip(
+                label: b.label.replaceAll('-', '–'),
+                selected: b == _age,
+                onTap: () => setState(() => _age = b),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'We use this for informational purposes only.',
+          style: AppText.caption,
+        ),
+        const SizedBox(height: 24),
+      ],
     );
   }
 }

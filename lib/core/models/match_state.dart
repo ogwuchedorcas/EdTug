@@ -1,7 +1,9 @@
 import 'question.dart';
 
 enum Player { one, two }
-enum MatchStatus { playing, finished }
+/// countdown: the 3-2-1-Go before play (frame 22). The clock is stopped
+/// and answers are ignored until it ends.
+enum MatchStatus { countdown, playing, finished }
 
 /// One player's score and the question currently on their screen.
 class PlayerProgress {
@@ -43,11 +45,15 @@ class MatchState {
   final Duration remaining;
   final MatchStatus status;
 
+  /// While counting down: 3, 2, 1, then 0 for "Go!".
+  final int countdown;
+
   const MatchState({
     required this.playerOne,
     required this.playerTwo,
     required this.remaining,
     this.status = MatchStatus.playing,
+    this.countdown = 0,
   });
 
   MatchState copyWith({
@@ -55,12 +61,14 @@ class MatchState {
     PlayerProgress? playerTwo,
     Duration? remaining,
     MatchStatus? status,
+    int? countdown,
   }) {
     return MatchState(
       playerOne: playerOne ?? this.playerOne,
       playerTwo: playerTwo ?? this.playerTwo,
       remaining: remaining ?? this.remaining,
       status: status ?? this.status,
+      countdown: countdown ?? this.countdown,
     );
   }
 
@@ -68,6 +76,8 @@ class MatchState {
       player == Player.one ? playerOne : playerTwo;
 
   bool get isFinished => status == MatchStatus.finished;
+  bool get isCountingDown => status == MatchStatus.countdown;
+  bool get isPlaying => status == MatchStatus.playing;
 
   /// Positive = rope toward player one, negative = toward player two.
   int get ropePosition => playerOne.score - playerTwo.score;

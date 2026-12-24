@@ -7,9 +7,9 @@ import '../theme/app_layout.dart';
 /// The frame every menu screen sits in: background, safe area, a centred
 /// column that is wider on tablets, and side padding.
 class ScreenFrame extends StatelessWidget {
-  static const double _backTop = 14;
+  static const double _backTop = 20;
   static const double _backLeft = 24;
-  static const double _backSize = 39;
+  static const double _backSize = RoundBackButton.size;
 
   final Widget child;
   final Widget? underlay;

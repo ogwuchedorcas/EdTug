@@ -16,6 +16,10 @@ class AppOrientation {
     _onLargeScreen ? DeviceOrientation.values : [DeviceOrientation.portraitUp],
   );
 
+  /// Lets the phone turn freely (vs Tugsy follows the device orientation).
+  static Future<void> any() =>
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+
   static Future<void> landscape() => SystemChrome.setPreferredOrientations(
     _onLargeScreen
         ? DeviceOrientation.values
@@ -37,6 +41,33 @@ class _LandscapeOnlyState extends State<LandscapeOnly> {
   void initState() {
     super.initState();
     AppOrientation.landscape();
+  }
+
+  @override
+  void dispose() {
+    AppOrientation.portrait();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Lets the phone rotate freely while its child is on screen, then returns
+/// to portrait. Used by vs Tugsy, whose layout follows the device.
+class AnyOrientation extends StatefulWidget {
+  final Widget child;
+  const AnyOrientation({super.key, required this.child});
+
+  @override
+  State<AnyOrientation> createState() => _AnyOrientationState();
+}
+
+class _AnyOrientationState extends State<AnyOrientation> {
+  @override
+  void initState() {
+    super.initState();
+    AppOrientation.any();
   }
 
   @override

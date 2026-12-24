@@ -10,25 +10,33 @@ import 'package:edtug/screens/online_waiting_room.dart';
 import 'package:edtug/theme/app_background.dart';
 import 'package:edtug/theme/app_colors.dart';
 import 'package:edtug/theme/app_text.dart';
-import 'package:edtug/widgets/game_length_slider.dart';
+import 'package:edtug/theme/app_layout.dart';
+import 'package:edtug/widgets/app_chip.dart';
+import 'package:edtug/widgets/inline_alert.dart';
+import 'package:edtug/widgets/list_row.dart';
+import 'package:edtug/widgets/match_length_slider.dart';
+import 'package:edtug/widgets/sky_header.dart';
 import 'package:edtug/widgets/primary_button.dart';
-import 'package:edtug/widgets/screen_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 
 /// Frame 31: pick the topic and length, then create the room.
 class OnlineCreateScreen extends ConsumerStatefulWidget {
-  const OnlineCreateScreen({super.key});
+  /// Pre-selected when coming from Mode after picking a topic.
+  final Subject? initialSubject;
+  final Topic? initialTopic;
+
+  const OnlineCreateScreen({super.key, this.initialSubject, this.initialTopic});
 
   @override
   ConsumerState<OnlineCreateScreen> createState() => _OnlineCreateScreenState();
 }
 
 class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
-  Subject? _subject; // null = the first subject
-  Topic? _topic; // null = the first topic of the subject
-  int _lengthIndex = 2; // starts on 2:00
+  late Subject? _subject = widget.initialSubject; // null = the first subject
+  late Topic? _topic = widget.initialTopic; // null = the subject's first topic
+  Duration _length = const Duration(minutes: 2);
   bool _busy = false;
   String? _error;
 
@@ -51,7 +59,7 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
             avatarId: me?.avatarId ?? 'fox',
             topicId: topic.id,
             contentVersion: topic.contentVersion.toString(),
-            duration: GameLengthSlider.options[_lengthIndex],
+            duration: _length,
           )
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
@@ -82,17 +90,32 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
   Future<void> _pickTopic(List<Topic> topics) async {
     final picked = await showModalBottomSheet<Topic>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.canvas,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final t in topics)
-              ListTile(
-                title: Text(t.name),
-                subtitle: Text('${t.questionCount} questions'),
-                onTap: () => Navigator.pop(ctx, t),
-              ),
-          ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+            children: [
+              const Text('Choose a topic', style: AppText.subheading),
+              const SizedBox(height: 12),
+              for (final t in topics) ...[
+                ListRow(
+                  title: t.name,
+                  caption: '${t.questionCount} questions',
+                  onTap: () => Navigator.pop(ctx, t),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -104,19 +127,17 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
     final subjects = ref.watch(subjectsProvider);
 
     return Scaffold(
-      body: ScreenFrame(
+      body: AppBackground(
         backdrop: AppBackdrop.decor,
-        showBackButton: true,
-        horizontalPadding: 24,
         child: subjects.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(
-            child: Text('Could not load subjects: $e', style: AppText.body),
+            child: Text('Could not load subjects: $e', style: AppText.bodyMuted),
           ),
           data: (subjectList) {
             if (subjectList.isEmpty) {
               return const Center(
-                child: Text('No subjects available.', style: AppText.body),
+                child: Text('No subjects available.', style: AppText.bodyMuted),
               );
             }
             final subject = _subject ?? subjectList.first;
@@ -125,12 +146,12 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
             return topics.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(
-                child: Text('Could not load topics: $e', style: AppText.body),
+                child: Text('Could not load topics: $e', style: AppText.bodyMuted),
               ),
               data: (topicList) {
                 if (topicList.isEmpty) {
                   return const Center(
-                    child: Text('No topics in this subject.', style: AppText.body),
+                    child: Text('No topics in this subject.', style: AppText.bodyMuted),
                   );
                 }
                 final topic = (_topic != null && _topic!.subjectId == subject.id)
@@ -151,148 +172,99 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
     List<Topic> topics,
     Topic topic,
   ) {
+    final maxWidth = AppLayout.menuMaxWidth(context);
     return Column(
       children: [
         Expanded(
           child: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 40),
-                const Text('Create a room', style: AppText.title),
-                const SizedBox(height: 8),
-                const Text(
-                  'Both players get questions from this topic.',
-                  style: AppText.body,
+                const SkyHeader(
+                  color: AppColors.grass,
+                  title: 'Create a room',
+                  subtitle: 'Both players get questions from this topic.',
                 ),
-                const SizedBox(height: 24),
-                const Text('Subject', style: AppText.label),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final s in subjects)
-                      _Chip(
-                        label: s.name,
-                        selected: s.id == subject.id,
-                        onTap: () => setState(() {
-                          _subject = s;
-                          _topic = null;
-                        }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                const Text('Topic', style: AppText.label),
-                const SizedBox(height: 10),
-                GestureDetector(
-                  onTap: () => _pickTopic(topics),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.ink, width: 3),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxWidth),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Subject', style: AppText.label),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 6,
                             children: [
-                              Text(topic.name, style: AppText.label),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${topic.questionCount} questions available',
-                                style: AppText.body.copyWith(fontSize: 13),
-                              ),
+                              for (final s in subjects)
+                                AppChip(
+                                  label: s.name,
+                                  selected: s.id == subject.id,
+                                  onTap: () => setState(() {
+                                    _subject = s;
+                                    _topic = null;
+                                  }),
+                                ),
                             ],
                           ),
-                        ),
-                        Text(
-                          'Change',
-                          style: AppText.body.copyWith(
-                            fontSize: 14,
-                            color: AppColors.ink,
-                            decoration: TextDecoration.underline,
+                          const SizedBox(height: 16),
+                          const Text('Topic', style: AppText.label),
+                          const SizedBox(height: 10),
+                          ListRow(
+                            title: topic.name,
+                            caption:
+                                '${topic.questionCount} questions available',
+                            onTap: () => _pickTopic(topics),
+                            trailing: Text(
+                              'Change',
+                              style: AppText.label.copyWith(
+                                color: AppColors.brandPrimary,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 16),
+                          MatchLengthSlider(
+                            value: _length,
+                            min: const Duration(seconds: 30),
+                            max: const Duration(minutes: 10),
+                            onChanged: (d) => setState(() => _length = d),
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 16),
+                            InlineAlert(
+                              kind: AlertKind.error,
+                              title: 'Couldn\'t create the room',
+                              message: _error!,
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 28),
-                GameLengthSlider(
-                  index: _lengthIndex,
-                  onChanged: (i) => setState(() => _lengthIndex = i),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.wrong,
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Text(_error!, style: AppText.onDark),
-                  ),
-                ],
-                const SizedBox(height: 16),
               ],
             ),
           ),
         ),
-        PrimaryButton(
-          label: _busy ? 'Creating...' : 'Create room',
-          onPressed: _busy ? null : () => _create(topic),
-        ),
-        const SizedBox(height: 40),
-      ],
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _Chip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.ink : Colors.white,
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: AppColors.ink, width: 2),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (selected) ...[
-              const Icon(Icons.check, size: 16, color: Colors.white),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: AppText.chip.copyWith(
-                color: selected ? Colors.white : AppColors.ink,
+        SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                child: PrimaryButton(
+                  label: _busy ? 'Creating...' : 'Create room',
+                  maxWidth: double.infinity,
+                  onPressed: _busy ? null : () => _create(topic),
+                ),
               ),
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

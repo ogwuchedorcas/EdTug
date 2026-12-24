@@ -15,9 +15,8 @@ final fakeQuizServiceProvider = Provider<FakeQuizService>(
 );
 
 final quizServiceProvider = Provider<QuizService>(
-  (ref) => useFakeQuiz
-      ? ref.watch(fakeQuizServiceProvider)
-      : CloudQuizService(),
+  (ref) =>
+      useFakeQuiz ? ref.watch(fakeQuizServiceProvider) : CloudQuizService(),
 );
 
 /// The "Your Notes" list. After generate or delete, call

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/profile_providers.dart';
-import 'home_screen.dart';
+import 'main_shell.dart';
 
 class RootGate extends ConsumerWidget {
   const RootGate({super.key});
@@ -15,7 +15,7 @@ class RootGate extends ConsumerWidget {
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (_, __) => const OnboardingFlow(),
-      data: (p) => p == null ? const OnboardingFlow() : const HomeScreen(),
+      data: (p) => p == null ? const OnboardingFlow() : const MainShell(),
     );
   }
 }

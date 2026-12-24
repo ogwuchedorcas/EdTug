@@ -9,6 +9,8 @@ import 'package:edtug/theme/app_colors.dart';
 import 'package:edtug/theme/app_text.dart';
 import 'package:edtug/widgets/answer_widgets.dart';
 import 'package:edtug/widgets/avatar.dart';
+import 'package:edtug/widgets/match_widgets.dart';
+import 'package:edtug/theme/app_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -89,7 +91,7 @@ class _OnlineAnswerPanelState extends ConsumerState<OnlineAnswerPanel> {
     if (!f.wasCorrect && q is MultipleChoiceQuestion && i == q.correctIndex) {
       return OptionState.reveal;
     }
-    return OptionState.idle;
+    return OptionState.dimmed;
   }
 
   Widget _buildOptions(MultipleChoiceQuestion q, bool enabled) {
@@ -110,32 +112,34 @@ class _OnlineAnswerPanelState extends ConsumerState<OnlineAnswerPanel> {
 
   Widget _buildTyped(TypedQuestion q, bool enabled) {
     final f = _feedback;
-    final boxColor = f == null
-        ? Colors.white
-        : (f.wasCorrect ? AppColors.green : AppColors.wrong);
+    final (Color fill, Color border) = f == null
+        ? (AppColors.surface, AppColors.borderSubtle)
+        : f.wasCorrect
+        ? (AppColors.successSoft, AppColors.success)
+        : (AppColors.errorSoft, AppColors.error);
+    final empty = _typed.isEmpty && f == null;
 
     final display = Container(
-      height: 36,
+      height: 44,
       width: double.infinity,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: boxColor,
-        borderRadius: BorderRadius.circular(5),
+        color: fill,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: border, width: f == null ? 2 : 3),
       ),
       child: Text(
-        _typed,
-        style: TextStyle(
-          fontFamily: AppText.fontFamily,
-          fontSize: 22,
-          color: f == null ? AppColors.ink : Colors.white,
-        ),
+        empty ? 'Type your answer' : _typed,
+        style: empty
+            ? AppText.body.copyWith(color: AppColors.textDisabled)
+            : AppText.heading,
       ),
     );
 
     return Column(
       children: [
         f != null && !f.wasCorrect ? Shake(child: display) : display,
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Expanded(
           child: switch (q.inputMode) {
             InputMode.number => NumberPad(
@@ -148,6 +152,7 @@ class _OnlineAnswerPanelState extends ConsumerState<OnlineAnswerPanel> {
               child: Text(
                 'Text answers are not supported yet',
                 textAlign: TextAlign.center,
+                style: AppText.bodyMuted,
               ),
             ),
           },
@@ -169,67 +174,47 @@ class _OnlineAnswerPanelState extends ConsumerState<OnlineAnswerPanel> {
     final seat = s.me;
     final avatar = seat == null ? '🦊' : AvatarPicker.byId(seat.avatarId).emoji;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
+    // Same card as the local match (frames 37-40): tag, question, answers.
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.playerOne, width: 3),
+      ),
       child: Column(
         children: [
-          Container(
-            height: 52,
-            width: double.infinity,
-            color: AppColors.coral,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Text(avatar, style: const TextStyle(fontSize: 22)),
-                const SizedBox(width: 8),
-                const Expanded(child: Text('You', style: AppText.cardHeader)),
-                Text('${s.myPoints}', style: AppText.cardHeader),
-              ],
-            ),
+          PlayerTag(
+            color: AppColors.playerOne,
+            softColor: AppColors.playerOneSoft,
+            avatar: Text(avatar, style: const TextStyle(fontSize: 22)),
+            name: 'You',
+            score: s.myPoints,
+            plusOne: _feedback?.wasCorrect ?? false,
           ),
+          const SizedBox(height: 8),
           Expanded(
-            child: Container(
-              width: double.infinity,
-              color: AppColors.beige,
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final maxQuestionHeight = constraints.maxHeight * 0.4;
-                  final isTyped = question is TypedQuestion;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: double.infinity,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: maxQuestionHeight,
-                          ),
-                          child: FitText(
-                            text: question.questionText,
-                            style: isTyped
-                                ? AppText.typedQuestion
-                                : AppText.question,
-                            textAlign: isTyped
-                                ? TextAlign.center
-                                : TextAlign.start,
-                            alignment: isTyped
-                                ? Alignment.topCenter
-                                : Alignment.topLeft,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Expanded(
-                        child: switch (question) {
-                          MultipleChoiceQuestion q => _buildOptions(q, enabled),
-                          TypedQuestion q => _buildTyped(q, enabled),
-                        },
-                      ),
-                    ],
-                  );
-                },
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final maxQuestionHeight = constraints.maxHeight * 0.35;
+                return Column(
+                  children: [
+                    QuestionCard(
+                      text: question.questionText,
+                      style: AppText.subheading,
+                      color: AppColors.playerOne,
+                      maxHeight: maxQuestionHeight,
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: switch (question) {
+                        MultipleChoiceQuestion q => _buildOptions(q, enabled),
+                        TypedQuestion q => _buildTyped(q, enabled),
+                      },
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],

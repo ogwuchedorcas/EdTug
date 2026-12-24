@@ -4,6 +4,7 @@ import 'package:edtug/core/engine/ai_brain.dart';
 import 'package:edtug/core/models/answer.dart';
 import 'package:edtug/core/models/match_config.dart';
 import 'package:edtug/core/repositories/question_repo.dart';
+import 'package:edtug/providers/progress_provider.dart';
 import 'package:edtug/providers/question_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +15,11 @@ import '../core/models/match_state.dart';
 class MatchNotifier extends Notifier<MatchState?> {
   /// Humans lose a moment to the answer feedback, so the AI waits as well.
   static const aiFeedbackPadding = Duration(milliseconds: 400);
+
+  /// The 3-2-1 before play (frame 22). Each number, and "Go!", shows for
+  /// one step.
+  static const countdownFrom = 3;
+  static const countdownStep = Duration(seconds: 1);
 
   late QuestionDeck _deckOne;
   late QuestionDeck _deckTwo;
@@ -65,6 +71,7 @@ class MatchNotifier extends Notifier<MatchState?> {
     }
     _config = config;
     _cancelTimers();
+    ref.read(progressProvider.notifier).justCompletedGoal = null;
     _deckOne = QuestionDeck(pool);
     _deckTwo = QuestionDeck(pool);
 
@@ -75,8 +82,26 @@ class MatchNotifier extends Notifier<MatchState?> {
       firstForOne: _deckOne.next(),
       firstForTwo: _deckTwo.next(),
       duration: config.duration,
+      countdownFrom: countdownFrom,
     );
 
+    // Count down first; the match clock and the AI start on "Go!".
+    _timer = Timer.periodic(countdownStep, (_) => _onCountdownTick());
+  }
+
+  void _onCountdownTick() {
+    final current = state;
+    if (current == null || !current.isCountingDown) {
+      _timer?.cancel();
+      return;
+    }
+    final updated = MatchEngine.countdownTick(current);
+    state = updated;
+    if (updated.isPlaying) _startPlay();
+  }
+
+  void _startPlay() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
     _scheduleAiAnswer();
   }
@@ -90,7 +115,7 @@ class MatchNotifier extends Notifier<MatchState?> {
 
   void answer(Player player, Answer submitted) {
     final current = state;
-    if (current == null || current.isFinished) return;
+    if (current == null || !current.isPlaying) return;
 
     final next = player == Player.one ? _deckOne.next() : _deckTwo.next();
     state = MatchEngine.answer(current, player, submitted, next);
@@ -118,8 +143,13 @@ class MatchNotifier extends Notifier<MatchState?> {
     if (current == null) return;
 
     final updated = MatchEngine.tick(current, const Duration(seconds: 1));
+    if (updated.isFinished) {
+      _cancelTimers();
+      // Only a match played to the end of the clock counts for the streak
+      // and the goal; "End tug" doesn't. Recorded before the result shows.
+      ref.read(progressProvider.notifier).matchFinished();
+    }
     state = updated;
-    if (updated.isFinished) _cancelTimers();
   }
 }
 

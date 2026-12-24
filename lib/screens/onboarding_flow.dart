@@ -64,9 +64,12 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
       child: switch (_step) {
         _Step.welcome => WelcomeScreen(
           onStart: () => _go(_Step.setup),
-          onHaveAccount: () => _go(_Step.signIn),
+          onCreateAccount: () => _go(_Step.signIn),
         ),
-        _Step.signIn => SignInScreen(onGoogle: _busy ? null : _google),
+        _Step.signIn => SignInScreen(
+          onGoogle: _busy ? null : _google,
+          onSkip: () => _go(_Step.setup),
+        ),
         _Step.setup => const PlayerSetupScreen(),
       },
     );

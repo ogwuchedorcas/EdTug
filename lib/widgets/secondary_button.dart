@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import 'chunky_button.dart';
 
+/// v3 Button, Secondary variant: white with navy text.
 class SecondaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed; // null = disabled
@@ -13,7 +14,7 @@ class SecondaryButton extends StatelessWidget {
     super.key,
     required this.label,
     this.onPressed,
-    this.height = 50,
+    this.height = 56,
     this.maxWidth = 340,
   });
 
@@ -21,9 +22,8 @@ class SecondaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChunkyButton(
       label: label,
-      color: AppColors.peach,
-      shadowColor: AppColors.peachShadow,
-      textColor: AppColors.navy,
+      color: AppColors.surface,
+      textColor: AppColors.textPrimary,
       height: height,
       maxWidth: maxWidth,
       onPressed: onPressed,

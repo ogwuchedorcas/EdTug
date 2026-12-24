@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
+import '../theme/app_layout.dart';
 import '../theme/app_text.dart';
 
-/// A rounded button with a solid "raised" edge below it.
-/// PrimaryButton and SecondaryButton just choose its colours.
+/// The v3 "Button" component: a rounded block with a thick dark outline and
+/// the solid "chunky" shadow under it. PrimaryButton and SecondaryButton just
+/// choose its colours. When disabled it switches to the flat Disabled look
+/// (pale fill, light outline, grey text, no shadow), as in Figma.
 class ChunkyButton extends StatelessWidget {
   final String label;
   final Color color;
-  final Color shadowColor;
   final Color textColor;
   final double height;
   final double maxWidth;
@@ -17,38 +20,46 @@ class ChunkyButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.color,
-    required this.shadowColor,
     required this.textColor,
     required this.height,
     required this.maxWidth,
     this.onPressed,
   });
 
+  static const double _radius = 20; // Figma: 20 on buttons
+
   @override
   Widget build(BuildContext context) {
+    final enabled = onPressed != null;
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Opacity(
-          opacity: onPressed == null ? 0.5 : 1,
-          child: Container(
-            height: height,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(color: shadowColor, offset: const Offset(0, 5)),
-              ],
+        child: Container(
+          height: height,
+          decoration: BoxDecoration(
+            color: enabled ? color : AppColors.canvasAlt,
+            borderRadius: BorderRadius.circular(_radius),
+            border: Border.all(
+              color: enabled ? AppColors.borderStrong : AppColors.borderSubtle,
+              width: enabled ? 3 : 2,
             ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: onPressed,
-                child: Center(
+            boxShadow: enabled ? AppShadows.chunky : null,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(_radius),
+              onTap: onPressed,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Text(
                     label,
-                    style: AppText.button.copyWith(color: textColor),
+                    style: AppText.button.copyWith(
+                      color: enabled ? textColor : AppColors.textDisabled,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),

@@ -10,12 +10,24 @@ class MatchEngine {
     required Question firstForOne,
     required Question firstForTwo,
     required Duration duration,
+    int countdownFrom = 0, // 0 = start playing straight away
   }) {
     return MatchState(
       playerOne: PlayerProgress(currentQuestion: firstForOne),
       playerTwo: PlayerProgress(currentQuestion: firstForTwo),
       remaining: duration,
+      status: countdownFrom > 0 ? MatchStatus.countdown : MatchStatus.playing,
+      countdown: countdownFrom > 0 ? countdownFrom : 0,
     );
+  }
+
+  /// One step of the countdown: 3 -> 2 -> 1 -> 0 ("Go!") -> playing.
+  static MatchState countdownTick(MatchState state) {
+    if (!state.isCountingDown) return state;
+    if (state.countdown > 0) {
+      return state.copyWith(countdown: state.countdown - 1);
+    }
+    return state.copyWith(status: MatchStatus.playing);
   }
 
   /// A player submits an answer and receives their next question.
@@ -25,7 +37,8 @@ class MatchEngine {
     Answer submitted,
     Question nextQuestion,
   ) {
-    if (state.isFinished) return state; // time's up, ignore taps
+    // Only while playing: ignores taps during the countdown and after time's up.
+    if (!state.isPlaying) return state;
 
     final progress = state.progressOf(player);
     final correct = progress.currentQuestion.isCorrect(submitted);
@@ -47,7 +60,7 @@ class MatchEngine {
 
   /// Time passes. When it runs out, the match is over.
   static MatchState tick(MatchState state, Duration elapsed) {
-    if (state.isFinished) return state;
+    if (!state.isPlaying) return state; // the clock waits for the countdown
 
     final left = state.remaining - elapsed;
     if (left <= Duration.zero) {
