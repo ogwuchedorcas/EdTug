@@ -57,7 +57,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // AI-generated question sets. Created ONLY by the Cloud Function
+    // AI-generated question sets. Created ONLY by the quiz server
     // (the Admin SDK bypasses these rules), so there is no "create" rule.
     match /users/{uid}/sets/{setId} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;

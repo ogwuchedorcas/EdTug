@@ -20,30 +20,41 @@ function targetCount(notesText) {
   return { goal, ask: Math.ceil(goal * SPARE_RATIO) + 2 };
 }
 
-// The shape of the AI's answer. Kept simple on purpose.
-const QUESTION_SCHEMA = {
+// The shape of the AI's answer: two kinds of question, each with exactly the
+// parts it needs. Every object must be closed (additionalProperties: false).
+const text = { type: 'string' };
+const textList = { type: 'array', items: text };
+const shape = (properties, optional = []) => ({
   type: 'object',
-  properties: {
-    questions: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          type: { type: 'string', enum: ['mcq', 'typed'] },
-          question: { type: 'string' },
-          options: { type: 'array', items: { type: 'string' } },
-          correctIndex: { type: 'integer' },
+  properties,
+  required: Object.keys(properties).filter((k) => !optional.includes(k)),
+  additionalProperties: false,
+});
+const QUESTION_SCHEMA = shape({
+  questions: {
+    type: 'array',
+    items: {
+      anyOf: [
+        shape({
+          type: { type: 'string', enum: ['mcq'] },
+          question: text,
+          options: textList,
+          correctIndex: { type: 'integer', enum: [0, 1, 2, 3] },
+          evidence: text,
+          explanation: text,
+        }, ['explanation']),
+        shape({
+          type: { type: 'string', enum: ['typed'] },
+          question: text,
           inputMode: { type: 'string', enum: ['number'] },
-          answers: { type: 'array', items: { type: 'string' } },
-          explanation: { type: 'string' },
-          evidence: { type: 'string' },
-        },
-        required: ['type', 'question', 'evidence'],
-      },
+          answers: textList,
+          evidence: text,
+          explanation: text,
+        }, ['explanation']),
+      ],
     },
   },
-  required: ['questions'],
-};
+});
 
 // The rules live here, in the model's "system" channel, apart from the notes.
 const SYSTEM_INSTRUCTION = `You write quiz questions for a learning game.

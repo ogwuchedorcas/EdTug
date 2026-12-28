@@ -1,7 +1,6 @@
-// Calls generateQuiz running in the LOCAL emulators. Costs nothing.
-const PROJECT = 'edtug-f46f0';
+// Sends notes to the LOCAL quiz server (npm run local). Costs nothing.
 const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-key';
-const FN = `http://127.0.0.1:5001/${PROJECT}/us-central1/generateQuiz`;
+const SERVER = 'http://127.0.0.1:3001/api/generate-quiz';
 
 const fs = require('fs');
 const fileArg = process.argv[2]; // optional: path to a real file to upload
@@ -29,14 +28,18 @@ async function signUp(body) {
   return (await res.json()).idToken;
 }
 
-async function call(token, data) {
-  const res = await fetch(FN, {
+async function call(token, { bytes, subject, setName }) {
+  const res = await fetch(SERVER, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ data }),
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      Authorization: `Bearer ${token}`,
+      'X-Quiz-Subject': encodeURIComponent(subject),
+      'X-Quiz-Name': encodeURIComponent(setName),
+    },
+    body: bytes,
   });
-  const json = await res.json();
-  return `${res.status} ${JSON.stringify(json.error ?? json.result)}`;
+  return `${res.status} ${await res.text()}`;
 }
 
 async function main() {
@@ -44,10 +47,10 @@ async function main() {
   const user = await signUp({ email: `t${Date.now()}@example.com`, password: 'secret123' });
 
   const bytes = fileArg ? fs.readFileSync(fileArg) : Buffer.from(NOTES);
-  const good = { fileBase64: bytes.toString('base64'), subject: 'science', setName: 'Plants' };
+  const good = { bytes, subject: 'science', setName: 'Plants' };
 
   console.log('anonymous user  :', await call(anon, good));
-  console.log('too-short notes :', await call(user, { ...good, fileBase64: Buffer.from('Too short.').toString('base64') }));
+  console.log('too-short notes :', await call(user, { ...good, bytes: Buffer.from('Too short.') }));
     for (let i = 1; i <= 4; i++) {
     console.log(`good notes #${i}   :`, await call(user, good));
   }

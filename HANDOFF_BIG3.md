@@ -248,10 +248,23 @@ every change.
 
 **What's left (from the to-do list)**
 
-- **Blocked on Blaze billing.** Use the existing billing account and don't
-  create a second one. After that:
-  - deploy the function
-  - set the paid Gemini key as the `GEMINI_API_KEY` secret
+- **Changed on 2026-12-28: the server moves to Vercel (free Hobby plan), not
+  Blaze.** Blaze asked for a $30 prepayment. Only the quiz server moves;
+  accounts and data stay in Firebase. "How it works" above is out of date here:
+  - the recipe is `functions/lib/make_quiz.js`; `functions/api/` is the Vercel
+    door and `functions/index.js` is a spare Firebase door
+  - the app sends the raw file (4 MB limit) from `quiz_server_client.dart`
+  - new limits: 50 AI calls a day in total (`DAILY_AI_LIMIT`), 10 tries a day
+    per player
+  - tests: emulators (auth, firestore), then `npm test` in `functions/`;
+    `npm run local` runs the server with the pretend AI
+- To go live:
+  - (done) AI: Claude Haiku 5.5 (`functions/lib/claude_ai.js`), because Gemini's
+    terms rule out apps under-18s are likely to use
+  - create the Vercel project with `functions` as its root folder
+  - set the secrets `FIREBASE_SERVICE_ACCOUNT` and `ANTHROPIC_API_KEY`
+    in Vercel
+  - put the address in `_liveQuizServer` (`cloud_quiz_service.dart`)
   - smoke test, including an anonymous token after linking
   - a clear "balance empty / limit reached" message in the app
 - Remove the TEMPORARY `_DebugScenarioPicker` on the upload screen (it shows

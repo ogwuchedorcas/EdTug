@@ -45,7 +45,7 @@ class UploadNotesScreen extends ConsumerStatefulWidget {
 
 class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
   /// Biggest file we let the player pick. The server enforces its own limit too.
-  static const _maxFileBytes = 5 * 1024 * 1024;
+  static const _maxFileBytes = 4 * 1024 * 1024;
   static const List<String> _allowedExtensions = ['pdf', 'docx', 'txt'];
 
   final _controller = TextEditingController();
@@ -120,7 +120,7 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
       if (file.size > _maxFileBytes) {
         setState(
           () => _fileError =
-              'This file is ${_formatSize(file.size)}. The limit is 5 MB. '
+              'This file is ${_formatSize(file.size)}. The limit is 4 MB. '
               'Try a smaller file, or paste the text instead.',
         );
         return;
@@ -345,10 +345,12 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
                     SkyHeader(
                       title: title,
                       subtitle: subtitle,
-                      // TEMPORARY debug: long-press the title.
+                      // Debug only: long-press the title. Players get nothing.
                       onTitleLongPress: useFakeQuiz
                           ? _cycleScenario
-                          : _debugSignInTestUser,
+                          : usingEmulators
+                          ? _debugSignInTestUser
+                          : null,
                     ),
                     Center(
                       child: ConstrainedBox(
@@ -444,6 +446,14 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
           ),
           QuizFailureKind.tooFewQuestions => (
             'Not enough good questions',
+            AlertKind.warning,
+          ),
+          QuizFailureKind.unavailable => (
+            'The quiz maker is resting',
+            AlertKind.warning,
+          ),
+          QuizFailureKind.offline => (
+            'We couldn\'t reach the quiz maker',
             AlertKind.warning,
           ),
           _ => ('Something went wrong', AlertKind.error),
@@ -617,7 +627,8 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
             () => _reset(clearFile: true),
           ),
           QuizFailureKind.badNotes => ('Edit my notes', _reset, null, null),
-          QuizFailureKind.quotaUsedUp => ('OK', _reset, null, null),
+          QuizFailureKind.quotaUsedUp ||
+          QuizFailureKind.unavailable => ('OK', _reset, null, null),
           _ => ('Try again', () => _generate(_details!), 'Back', _reset),
         };
         return Column(
@@ -750,7 +761,7 @@ class _UploadTile extends StatelessWidget {
                         busy
                             ? 'Reading your file… large files can take a few '
                                   'seconds'
-                            : 'PDF, Word or text · up to 5 MB · '
+                            : 'PDF, Word or text · up to 4 MB · '
                                   '3 free quizzes a month',
                         style: AppText.caption,
                       ),

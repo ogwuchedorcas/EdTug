@@ -5,7 +5,7 @@ import '../core/models/quiz_set.dart';
 import '../core/services/quiz_service.dart';
 import '../data/fake_quiz_service.dart';
 
-/// Flip to false to talk to the real Cloud Function and Firestore.
+/// Flip to false to talk to the real quiz server and Firestore.
 const useFakeQuiz = false;
 
 /// DEBUG ONLY: the concrete stand-in, so a debug menu can flip its scenario.

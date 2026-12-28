@@ -4,7 +4,7 @@
 const mammoth = require('mammoth');
 const { MIN_WORDS, countWords } = require('./build_prompt');
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB: Vercel refuses requests over 4.5 MB
 const MAX_PDF_PAGES = 150;
 
 // An error whose message is safe, and friendly, to show the player.
@@ -66,7 +66,9 @@ function tidy(raw) {
   return String(raw)
     .replace(/\u0000/g, '')
     .replace(/\r\n?/g, '\n')
-    .replace(/[ \t]+\n/g, '\n')
+    // Line by line, not one big pattern: a pattern for "spaces before a line
+    // end" takes minutes on a file that is mostly spaces.
+    .split('\n').map((line) => line.trimEnd()).join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -77,7 +79,7 @@ async function extractNotes(input) {
   const bytes = new Uint8Array(input);
   if (bytes.length === 0) throw new ExtractError('This file is empty.');
   if (bytes.length > MAX_FILE_BYTES) {
-    throw new ExtractError('This file is too large (the limit is 5 MB).');
+    throw new ExtractError('This file is too large (the limit is 4 MB).');
   }
 
   const kind = detectType(bytes);

@@ -43,7 +43,7 @@ dependencies:
   google_sign_in: ^7.2.0
   flame: ^1.38.2
   file_picker: 11.0.2
-  cloud_functions: ^7.0.1
+  http: ^1.6.0
   firebase_database: ^13.0.1
   rive: ^0.14.11
   animations: ^3.0.0

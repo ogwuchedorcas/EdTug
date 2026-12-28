@@ -2,7 +2,7 @@
 const fs = require('fs');
 const { targetCount, buildPrompt, countWords } = require('./lib/build_prompt');
 const { sanitizeGenerated } = require('./lib/sanitize_generated');
-const { generateWithUsage } = require('./lib/gemini_ai');
+const { generateWithUsage } = require('./lib/claude_ai');
 
 const [file, subject = 'science'] = process.argv.slice(2);
 if (!file) {
@@ -10,9 +10,9 @@ if (!file) {
   process.exit(1);
 }
 
-// USD per million tokens (Gemini 3.5 Flash-Lite, checked November 2026).
-const PRICE_IN = 0.30;
-const PRICE_OUT = 2.50;
+// USD per million tokens (Claude Haiku 5.5, checked December 2026).
+const PRICE_IN = 0.10;
+const PRICE_OUT = 0.50;
 
 (async () => {
   const notesText = fs.readFileSync(file, 'utf8');
@@ -24,9 +24,9 @@ const PRICE_OUT = 2.50;
   const list = Array.isArray(questions) ? questions : [];
   const { kept, dropped } = sanitizeGenerated(list, { notesText, subject, setId: 'test' });
 
-  const inTok = usage?.promptTokenCount ?? 0;
+  const inTok = usage?.input_tokens ?? 0;
   // Thinking tokens are billed as output.
-  const outTok = (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0);
+  const outTok = usage?.output_tokens ?? 0;
   const cost = (inTok * PRICE_IN + outTok * PRICE_OUT) / 1e6;
 
   console.log(`got ${list.length}, kept ${kept.length}, dropped ${dropped.length}`);

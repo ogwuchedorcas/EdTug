@@ -1,0 +1,7 @@
+node_modules
+*.local
+.env*
+index.js
+local_server.js
+test
+test_*.js

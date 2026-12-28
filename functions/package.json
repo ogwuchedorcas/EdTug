@@ -1,19 +1,16 @@
 {
   "name": "functions",
-  "description": "Cloud Functions for Firebase",
+  "description": "The quiz server: turns notes into questions (Vercel, or any Node host)",
   "scripts": {
-    "serve": "firebase emulators:start --only functions",
-    "shell": "firebase functions:shell",
-    "start": "npm run shell",
-    "deploy": "firebase deploy --only functions",
-    "logs": "firebase functions:log"
+    "local": "node local_server.js",
+    "test": "node test_hardening.js && node test/test_claude.js && node test/test_server.js"
   },
   "engines": {
     "node": "24"
   },
   "main": "index.js",
   "dependencies": {
-    "@google/genai": "^3.0.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "firebase-admin": "^13.6.0",
     "firebase-functions": "^7.0.0",
     "mammoth": "^1.13.0",

@@ -6,7 +6,9 @@ enum QuizFailureKind {
   badNotes, // too short, too long, unreadable, too big...
   quotaUsedUp, // this month's allowance is gone
   tooFewQuestions, // AI gave fewer than 5 good ones; allowance refunded
-  unknown, // network, timeout, anything unexpected
+  unavailable, // not live yet, or the server's daily limit is reached
+  offline, // the server could not be reached
+  unknown, // timeout, anything unexpected
 }
 
 class QuizFailure implements Exception {
