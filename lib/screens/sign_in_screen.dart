@@ -5,6 +5,7 @@ import 'package:edtug/theme/app_text.dart';
 import 'package:edtug/widgets/inline_alert.dart';
 import 'package:edtug/widgets/screen_frame.dart';
 import 'package:edtug/widgets/secondary_button.dart';
+import 'package:edtug/widgets/tugsy_rive.dart';
 import 'package:flutter/material.dart';
 
 /// Frame 02 Sign in. Google only: Facebook and email from the frame are left
@@ -36,11 +37,14 @@ class SignInScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     const SizedBox(height: 24),
-                    Image.asset(
-                      'assets/images/books.png',
-                      width: 130,
-                      height: 102,
-                      fit: BoxFit.contain,
+                    // Animated Tugsy reading, at its Figma size (frame 02).
+                    const Hero(
+                      tag: TugsyRive.heroOnboarding,
+                      child: TugsyRive(
+                        pose: TugsyPose.reading,
+                        width: 182,
+                        height: 194,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     const Text(

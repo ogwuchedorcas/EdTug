@@ -7,7 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 /// DEBUG ONLY. Set to true to run against the Firebase emulators on your PC.
-const _wantEmulators = true;
+const _wantEmulators = false;
 
 /// True only in a debug build AND when switched on above, so a release build
 /// can never point at a PC.

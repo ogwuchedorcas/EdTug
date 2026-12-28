@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:edtug/core/online/online_match_state.dart';
 import 'package:edtug/game/tug_game.dart';
+import 'package:edtug/game/tug_stage.dart';
 import 'package:edtug/providers/online_match_provider.dart';
 import 'package:edtug/screens/online_results_screen.dart';
 import 'package:edtug/theme/app_colors.dart';
@@ -14,7 +15,6 @@ import 'package:edtug/widgets/online_answer_panel.dart';
 import 'package:edtug/widgets/primary_button.dart';
 import 'package:edtug/widgets/rope_meter.dart';
 import 'package:edtug/widgets/secondary_button.dart';
-import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -181,7 +181,8 @@ class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
                             Expanded(
                               child: Column(
                                 children: [
-                                  Expanded(child: GameWidget(game: _game)),
+                                  // I'm red (left); my friend is blue.
+                                  Expanded(child: TugStage(game: _game)),
                                   const SizedBox(height: 6),
                                   ConstrainedBox(
                                     constraints: const BoxConstraints(

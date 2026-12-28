@@ -9,7 +9,11 @@ import 'package:edtug/providers/progress_provider.dart';
 import 'package:edtug/providers/quiz_providers.dart';
 import 'package:edtug/screens/mode_screen.dart';
 import 'package:edtug/theme/subject_style.dart';
+import 'package:animations/animations.dart';
+import 'package:edtug/theme/app_motion.dart';
 import 'package:edtug/widgets/app_chip.dart';
+import 'package:edtug/widgets/entrance.dart';
+import 'package:edtug/widgets/tugsy_rive.dart';
 import 'package:edtug/core/services/auth_service.dart';
 import 'package:edtug/providers/auth_providers.dart';
 import 'package:edtug/screens/online_hub_screen.dart';
@@ -25,7 +29,6 @@ import 'package:edtug/widgets/mode_tile.dart';
 import 'package:edtug/widgets/secondary_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/svg.dart';
 
 import '../providers/profile_providers.dart';
 
@@ -84,6 +87,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Navigator.of(context).pop();
           _snack('Welcome back!');
       }
+    } on ProfileRestoreException catch (e) {
+      debugPrint('Profile restore failed: $e');
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      _snack('Signed in. We will load your profile when you are back online.');
     } catch (e) {
       debugPrint('Google sign-in failed: $e');
       if (mounted) _snack('Could not sign in. Please try again.');
@@ -95,9 +103,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _push(Widget screen) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
+  /// The Mode screen "Continue studying" opens, worked out when tapped.
+  Widget? _continueTarget;
+
+  /// A card that grows into the page it opens ("container transform").
+  /// [card] gets the open function to call on tap. The container draws
+  /// the card's colour, rounded shape and chunky shadow itself, so the
+  /// card inside must be "flat". With animations off, it's a plain push.
+  Widget _growInto({
+    required Color color,
+    required Widget Function(VoidCallback open) card,
+    required Widget Function() page,
+  }) {
+    if (AppMotion.reduced(context)) return card(() => _push(page()));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4), // room for the shadow
+      child: OpenContainer(
+        tappable: false, // the card's own InkWell calls open
+        transitionDuration: AppMotion.page,
+        closedColor: color,
+        openColor: AppColors.canvas,
+        closedElevation: 0,
+        openElevation: 0,
+        closedShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(ModeTile.radius),
+        ),
+        closedShadows: AppShadows.chunky,
+        closedBuilder: (context, open) => card(open),
+        openBuilder: (context, _) => page(),
+      ),
+    );
+  }
+
   /// "Continue studying": straight to the Mode screen for that topic or
   /// notes set.
-  Future<void> _continue(LastStudied last) async {
+  /// [open] grows the card into the Mode screen; without it, a plain push.
+  Future<void> _continue(LastStudied last, [VoidCallback? open]) async {
     if (_busy) return;
     _busy = true;
     try {
@@ -121,7 +162,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           colorHex: '#284265',
         );
         if (!mounted) return;
-        _push(
+        _show(
+          open,
           ModeScreen(
             subject: subject,
             topic: Topic(
@@ -145,7 +187,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           return;
         }
         if (!mounted) return;
-        _push(ModeScreen(subject: subject, topic: topic));
+        _show(open, ModeScreen(subject: subject, topic: topic));
       }
     } catch (e) {
       debugPrint('Continue studying failed: $e');
@@ -153,6 +195,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } finally {
       _busy = false;
     }
+  }
+
+  void _show(VoidCallback? open, Widget screen) {
+    if (open == null) return _push(screen);
+    setState(() => _continueTarget = screen);
+    open();
   }
 
   /// Tap the goal card: pick a different size for the current goal.
@@ -229,7 +277,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Hero(
+                  // Entrances (play once): the hero settles in from just
+                  // above, then the cards rise one after another.
+                  Entrance(
+                    from: const Offset(0, -0.04),
+                    child: _Hero(
                     line: _tugsyLines[_line],
                     onBubbleTap: _nextLine,
                     emoji: avatar.emoji,
@@ -238,61 +290,97 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     streak: progress.streakOn(DateTime.now()),
                     onPlay: widget.onPlay,
                   ),
+                  ),
                   const SizedBox(height: 20),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'How do you want to tug?',
-                          style: AppText.subheading,
+                        const Entrance(
+                          delay: Duration(milliseconds: 80),
+                          child: Text(
+                            'How do you want to tug?',
+                            style: AppText.subheading,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
-                              child: ModeTile.friend(
-                                onTap: () => _push(
-                                  const SubjectsScreen(mode: MatchMode.local),
+                              child: Entrance(
+                                delay: const Duration(milliseconds: 140),
+                                child: _growInto(
+                                  color: AppColors.playerOne,
+                                  card: (open) =>
+                                      ModeTile.friend(onTap: open, flat: true),
+                                  page: () => const SubjectsScreen(
+                                    mode: MatchMode.local,
+                                  ),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: ModeTile.tugsy(
-                                onTap: () => _push(
-                                  const SubjectsScreen(mode: MatchMode.ai),
+                              child: Entrance(
+                                delay: const Duration(milliseconds: 200),
+                                child: _growInto(
+                                  color: AppColors.playerTwo,
+                                  card: (open) =>
+                                      ModeTile.tugsy(onTap: open, flat: true),
+                                  page: () =>
+                                      const SubjectsScreen(mode: MatchMode.ai),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: ModeTile.online(
-                                onTap: () => _push(const OnlineHubScreen()),
+                              child: Entrance(
+                                delay: const Duration(milliseconds: 260),
+                                child: _growInto(
+                                  color: AppColors.grass,
+                                  card: (open) =>
+                                      ModeTile.online(onTap: open, flat: true),
+                                  page: () => const OnlineHubScreen(),
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
-                        _GoalCard(
-                          progress: progress,
-                          onTap: () => _changeGoal(progress),
+                        Entrance(
+                          delay: const Duration(milliseconds: 320),
+                          child: _GoalCard(
+                            progress: progress,
+                            onTap: () => _changeGoal(progress),
+                          ),
                         ),
                         if (last != null) ...[
                           const SizedBox(height: 12),
-                          _ContinueCard(
-                            last: last,
-                            iconKey: lastSubject?.iconKey,
-                            onTap: () => _continue(last),
+                          Entrance(
+                            delay: const Duration(milliseconds: 380),
+                            child: _growInto(
+                              color: AppColors.grapeSoft,
+                              card: (open) => _ContinueCard(
+                                last: last,
+                                iconKey: lastSubject?.iconKey,
+                                flat: true,
+                                onTap: () => _continue(last, open),
+                              ),
+                              page: () =>
+                                  _continueTarget ?? const SizedBox.shrink(),
+                            ),
                           ),
                         ],
                         if (showSave) ...[
                           const SizedBox(height: 12),
-                          _SaveProgressCard(
-                            onTap: () => _push(
-                              SignInScreen(onGoogle: _google),
+                          Entrance(
+                            delay: const Duration(milliseconds: 440),
+                            child: _SaveProgressCard(
+                              onTap: () => _push(
+                                SignInScreen(onGoogle: _google),
+                              ),
                             ),
                           ),
                         ],
@@ -394,11 +482,8 @@ class _Hero extends StatelessWidget {
               ),
               ),
               const SizedBox(height: 12),
-              SvgPicture.asset(
-                'assets/images/tugsy.svg',
-                width: 192,
-                height: 172.8,
-              ),
+              // Animated Tugsy, "Home" pose, at its Figma size (frame 04).
+              const TugsyRive(pose: TugsyPose.home, width: 235, height: 211),
               const SizedBox(height: 12),
               _PlayButton(onTap: onPlay),
               const SizedBox(height: 4), // the shadow
@@ -605,10 +690,12 @@ class _ContinueCard extends StatelessWidget {
   final LastStudied last;
   final String? iconKey;
   final VoidCallback onTap;
+  final bool flat; // inside an OpenContainer: no shadow of its own
   const _ContinueCard({
     required this.last,
     required this.iconKey,
     required this.onTap,
+    this.flat = false,
   });
 
   @override
@@ -621,7 +708,7 @@ class _ContinueCard extends StatelessWidget {
           color: AppColors.grapeSoft,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: AppColors.borderStrong, width: 2),
-          boxShadow: AppShadows.chunky,
+          boxShadow: flat ? null : AppShadows.chunky,
         ),
         child: Row(
           children: [

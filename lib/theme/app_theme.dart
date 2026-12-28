@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'app_motion.dart';
 import 'app_text.dart';
 
 class AppTheme {
@@ -11,6 +12,8 @@ class AppTheme {
     fontFamily: AppText.fontFamily,
     colorScheme: ColorScheme.fromSeed(seedColor: AppColors.brandPrimary),
     scaffoldBackgroundColor: AppColors.canvas,
+    // Zoom/fade for every page change (see app_motion.dart).
+    pageTransitionsTheme: AppMotion.pageTransitions,
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,

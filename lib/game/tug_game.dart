@@ -3,10 +3,20 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart';
 
 /// The rope scene. It only DRAWS. Riverpod owns the score and calls [setLead].
 class TugGame extends FlameGame {
-  final _RopeScene _scene = _RopeScene();
+  late final _RopeScene _scene = _RopeScene(this);
+
+  /// Where the two hands are on the rope, updated as the rope moves. The
+  /// Rive boys (TugStage) listen to this and stand so their hands hold the
+  /// rope at exactly these points.
+  final ValueNotifier<TugHands> hands = ValueNotifier(TugHands.none);
+
+  /// Draws the little round hand placeholders. TugStage turns them off
+  /// once the Rive boys are on screen.
+  bool showHandDots = true;
 
   @override
   Color backgroundColor() => const Color(0x00000000); // see-through
@@ -20,6 +30,41 @@ class TugGame extends FlameGame {
   /// [lead] = player one's score minus player two's. Positive pulls the flag
   /// toward Player 1, who is on the left.
   void setLead(num lead) => _scene.setLead(lead);
+}
+
+/// The two grip points on the rope, in the game's own pixels, plus the
+/// game's size (so the boys can scale to it).
+@immutable
+class TugHands {
+  final Offset left;
+  final Offset right;
+  final Size size;
+
+  const TugHands(this.left, this.right, this.size);
+  static const none = TugHands(Offset.zero, Offset.zero, Size.zero);
+
+  // Changes under a quarter of a pixel don't count, so a resting rope
+  // stops sending updates.
+  static bool _near(double a, double b) => (a - b).abs() < 0.25;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TugHands &&
+      _near(left.dx, other.left.dx) &&
+      _near(left.dy, other.left.dy) &&
+      _near(right.dx, other.right.dx) &&
+      _near(right.dy, other.right.dy) &&
+      size == other.size;
+
+  // Rounded like ==, so equal values share a hash.
+  @override
+  int get hashCode => Object.hash(
+    (left.dx * 4).round(),
+    (left.dy * 4).round(),
+    (right.dx * 4).round(),
+    (right.dy * 4).round(),
+    size,
+  );
 }
 
 /// A component that always matches the size of the game.
@@ -159,6 +204,9 @@ Path _pathThrough(List<Vector2> pts) {
 }
 
 class _RopeScene extends _FullSize {
+  _RopeScene(this.game);
+  final TugGame game;
+
   /// The lead at which the rope is about 76% of the way across.
   /// Bigger = each point moves the rope less.
   static const pullScale = 8.0;
@@ -198,6 +246,12 @@ class _RopeScene extends _FullSize {
     final y = size.y * 0.5;
     _leftHand.setValues(cx - _handHalf, y);
     _rightHand.setValues(cx + _handHalf, y);
+    // Tell the boys (only notifies when the hands really moved).
+    game.hands.value = TugHands(
+      Offset(_leftHand.x, _leftHand.y),
+      Offset(_rightHand.x, _rightHand.y),
+      Size(size.x, size.y),
+    );
   }
 
   @override
@@ -241,9 +295,11 @@ class _RopeScene extends _FullSize {
     canvas.drawLine(a, b, _ropePaint);
     canvas.drawLine(a, b, _ropeHighlight);
 
-    // Hand placeholders.
-    canvas.drawCircle(a, 8, _handPaint);
-    canvas.drawCircle(b, 8, _handPaint);
+    // Hand placeholders, until the Rive boys are holding the rope.
+    if (game.showHandDots) {
+      canvas.drawCircle(a, 8, _handPaint);
+      canvas.drawCircle(b, 8, _handPaint);
+    }
 
     // The flag hangs from the middle of the rope.
     final mid = (a + b) / 2;

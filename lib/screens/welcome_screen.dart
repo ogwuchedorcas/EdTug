@@ -4,6 +4,7 @@ import 'package:edtug/theme/app_text.dart';
 import 'package:edtug/widgets/primary_button.dart';
 import 'package:edtug/widgets/screen_frame.dart';
 import 'package:edtug/widgets/secondary_button.dart';
+import 'package:edtug/widgets/tugsy_rive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 
@@ -33,10 +34,15 @@ class WelcomeScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     const SizedBox(height: 76),
-                    SvgPicture.asset(
-                      'assets/images/tugsy.svg',
-                      width: 144,
-                      height: 129.6,
+                    // Animated Tugsy, "Book Stack" pose, at its Figma size.
+                    // Flies to the Sign-in screen (same Hero tag there).
+                    const Hero(
+                      tag: TugsyRive.heroOnboarding,
+                      child: TugsyRive(
+                        pose: TugsyPose.bookStack,
+                        width: 276,
+                        height: 295,
+                      ),
                     ),
                     const SizedBox(height: 20),
                     SvgPicture.asset(

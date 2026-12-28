@@ -1,6 +1,7 @@
 import 'package:edtug/screens/home_screen.dart';
 import 'package:edtug/screens/subjects_screen.dart';
 import 'package:edtug/theme/app_background.dart';
+import 'package:edtug/theme/app_motion.dart';
 import 'package:edtug/theme/app_text.dart';
 import 'package:edtug/widgets/app_nav_bar.dart';
 import 'package:edtug/widgets/screen_frame.dart';
@@ -18,10 +19,33 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell>
+    with SingleTickerProviderStateMixin {
   int _index = 0;
 
-  void _go(int i) => setState(() => _index = i);
+  // Tab change: the new tab fades in while growing slightly (0.96 -> 1).
+  // The tabs stay in the IndexedStack, so nothing is rebuilt or lost.
+  late final AnimationController _tab = AnimationController(
+    vsync: this,
+    duration: AppMotion.fast,
+    value: 1,
+  );
+  late final Animation<double> _tabIn = CurvedAnimation(
+    parent: _tab,
+    curve: AppMotion.enter,
+  );
+
+  void _go(int i) {
+    if (i == _index) return;
+    setState(() => _index = i);
+    if (!AppMotion.reduced(context)) _tab.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _tab.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,13 +56,19 @@ class _MainShellState extends State<MainShell> {
         if (!didPop) _go(0);
       },
       child: Scaffold(
-        body: IndexedStack(
-          index: _index,
-          children: [
-            HomeScreen(onPlay: () => _go(1)),
-            const SubjectsScreen(mode: null), // mode is chosen after a topic
-            const _ProfileComingSoon(),
-          ],
+        body: FadeTransition(
+          opacity: _tabIn,
+          child: ScaleTransition(
+            scale: Tween(begin: 0.96, end: 1.0).animate(_tabIn),
+            child: IndexedStack(
+              index: _index,
+              children: [
+                HomeScreen(onPlay: () => _go(1)),
+                const SubjectsScreen(mode: null), // mode is chosen after a topic
+                const _ProfileComingSoon(),
+              ],
+            ),
+          ),
         ),
         bottomNavigationBar: AppNavBar(index: _index, onTap: _go),
       ),

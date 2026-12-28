@@ -25,6 +25,38 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Streak, goals and "Continue studying". One document per player, and it
+    // must look like StudyProgress.toJson() in the app.
+    match /users/{uid}/progress/study {
+      function validLastStudied(l) {
+        return l == null || (l is map
+          && l.keys().hasOnly(['subjectId', 'topicId', 'name', 'isNotes'])
+          && l.keys().hasAll(['subjectId', 'topicId', 'name', 'isNotes'])
+          && l.subjectId is string && l.subjectId.size() <= 200
+          && l.topicId is string && l.topicId.size() <= 200
+          && l.name is string && l.name.size() <= 200
+          && l.isNotes is bool);
+      }
+      function validProgress(d) {
+        return d.keys().hasOnly(['streak', 'lastPlayedDay', 'goalNumber',
+               'goalTarget', 'goalDone', 'lastStudied'])
+          && d.keys().hasAll(['streak', 'lastPlayedDay', 'goalNumber',
+               'goalTarget', 'goalDone', 'lastStudied'])
+          && d.streak is int && d.streak >= 0
+          && (d.lastPlayedDay == null || (d.lastPlayedDay is string
+               && d.lastPlayedDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          && d.goalNumber is int && d.goalNumber >= 1
+          && d.goalTarget is int && d.goalTarget >= 1
+          && d.goalDone is int && d.goalDone >= 0
+          && validLastStudied(d.lastStudied);
+      }
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && validProgress(request.resource.data);
+      allow delete: if false;
+    }
+
     // AI-generated question sets. Created ONLY by the Cloud Function
     // (the Admin SDK bypasses these rules), so there is no "create" rule.
     match /users/{uid}/sets/{setId} {

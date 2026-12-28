@@ -17,6 +17,10 @@ final profileRepositoryProvider = Provider<ProfileRepository>(
   (ref) => LocalProfileRepository(ref.watch(sharedPreferencesProvider)),
 );
 
+final profileUploaderProvider = Provider<FirestoreProfileUploader>(
+  (ref) => FirestoreProfileUploader(),
+);
+
 class ProfileNotifier extends AsyncNotifier<PlayerProfile?> {
   @override
   Future<PlayerProfile?> build() => ref.read(profileRepositoryProvider).load();
@@ -26,16 +30,36 @@ class ProfileNotifier extends AsyncNotifier<PlayerProfile?> {
     state = AsyncData(profile);
   }
 
-  /// Downloads users/{uid}, saves it on the phone, marks it synced.
-  /// Returns false if the account has no saved profile.
-  Future<bool> restoreFromCloud(String uid) async {
-    final profile = await FirestoreProfileUploader().fetch(uid);
-    if (profile == null) return false;
+  /// Makes the phone and [uid]'s account agree.
+  ///
+  /// If the phone's profile belongs to a different account (or was never
+  /// synced), the account's own profile wins: download first, and upload only
+  /// if it has none. Otherwise upload any change made on this phone.
+  Future<void> syncWith(String uid) async {
     final repo = ref.read(profileRepositoryProvider);
-    await repo.save(profile);
-    await repo.markSynced(); // it came from the cloud, so nothing to upload
-    state = AsyncData(profile);
-    return true;
+    final cloud = ref.read(profileUploaderProvider);
+    // The player can switch accounts during any wait below; then this sync is
+    // out of date and must not touch the phone.
+    bool outOfDate() => ref.read(authServiceProvider).currentUid != uid;
+
+    final sameAccount = await repo.ownerUid() == uid;
+    if (!sameAccount) {
+      final theirs = await cloud.fetch(uid);
+      if (outOfDate()) return;
+      if (theirs != null) {
+        await repo.saveFromCloud(theirs, uid);
+        state = AsyncData(theirs);
+        return;
+      }
+    }
+
+    final mine = await repo.load();
+    if (mine == null) return;
+    if (sameAccount && !await repo.needsSync()) return;
+    await cloud.upload(uid, mine);
+    if (outOfDate()) return;
+    await repo.markSynced(uid);
+    debugPrint('Profile: synced to Firestore for $uid');
   }
 }
 
@@ -44,12 +68,7 @@ final profileSyncProvider = FutureProvider<void>((ref) async {
   if (profile == null) return;
 
   final uid = await ref.watch(uidProvider.future);
-  final repo = ref.read(profileRepositoryProvider);
-  if (!await repo.needsSync()) return;
-
-  await FirestoreProfileUploader().upload(uid, profile);
-  await repo.markSynced();
-  debugPrint('Profile: synced to Firestore for $uid');
+  await ref.read(profileProvider.notifier).syncWith(uid);
 });
 
 final profileProvider = AsyncNotifierProvider<ProfileNotifier, PlayerProfile?>(

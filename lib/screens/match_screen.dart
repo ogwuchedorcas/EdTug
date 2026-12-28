@@ -5,6 +5,7 @@ import 'package:edtug/core/models/answer.dart';
 import 'package:edtug/core/models/match_state.dart';
 import 'package:edtug/core/models/question.dart';
 import 'package:edtug/game/tug_game.dart';
+import 'package:edtug/game/tug_stage.dart';
 import 'package:edtug/providers/match_provider.dart';
 import 'package:edtug/screens/game_over_screen.dart';
 import 'package:edtug/theme/app_colors.dart';
@@ -15,7 +16,6 @@ import 'package:edtug/widgets/app_dialog.dart';
 import 'package:edtug/widgets/orientation_lock.dart';
 import 'package:edtug/widgets/match_widgets.dart';
 import 'package:edtug/widgets/rope_meter.dart';
-import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
@@ -43,16 +43,25 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
   String? _toast; // "Dokie pulls! +1", shown for a moment after a point
   Timer? _toastTimer;
 
+  /// When a match ends, the boys celebrate / slump on the rope for a
+  /// moment before the result screen appears.
+  static const _celebration = Duration(milliseconds: 1800);
+  bool _resultsReady = false;
+  Timer? _resultsTimer;
+
   @override
   void initState() {
     super.initState();
     final match = ref.read(matchProvider);
     if (match != null) _game.setLead(match.ropePosition);
+    // Already over when we arrive: no celebration, straight to results.
+    _resultsReady = match?.isFinished ?? false;
   }
 
   @override
   void dispose() {
     _toastTimer?.cancel();
+    _resultsTimer?.cancel();
     super.dispose();
   }
 
@@ -108,6 +117,18 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
       if (prev == null || prev.ropePosition != next.ropePosition) {
         _game.setLead(next.ropePosition);
       }
+      // The match just ended: celebrate, then show the result.
+      if (next.isFinished && !(prev?.isFinished ?? false)) {
+        _resultsTimer?.cancel();
+        _resultsTimer = Timer(_celebration, () {
+          if (mounted) setState(() => _resultsReady = true);
+        });
+      }
+      // "Tug again" started a new match.
+      if (!next.isFinished && _resultsReady) {
+        _resultsTimer?.cancel();
+        setState(() => _resultsReady = false);
+      }
       if (prev == null || next.isFinished) return;
       final (n1, n2, _, _) = _names();
       if (next.playerOne.score > prev.playerOne.score) {
@@ -126,7 +147,9 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
 
     // A finished match shows the portrait Game Over screen. It sits outside
     // the orientation wrappers, so the phone rotates back to portrait.
-    if (match.isFinished) return GameOverScreen(match: match);
+    if (match.isFinished && _resultsReady) {
+      return GameOverScreen(match: match);
+    }
 
     final vsAi = ref.read(matchProvider.notifier).isVsAi;
     final (n1, n2, a1, a2) = _names();
@@ -196,6 +219,18 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
 
 /// "Dokie leads by 2" / "All square" (the frames' "Round 4 of 15" slot;
 /// the game has no rounds).
+/// What each boy does: pull during the match; at the end the winner
+/// cheers and the loser slumps. On a draw both keep pulling (the Rive file
+/// has no draw pose).
+(TugPhase, TugPhase) _tugPhases(MatchState match) {
+  if (!match.isFinished) return (TugPhase.pulling, TugPhase.pulling);
+  return switch (match.winner) {
+    Player.one => (TugPhase.won, TugPhase.lost),
+    Player.two => (TugPhase.lost, TugPhase.won),
+    null => (TugPhase.pulling, TugPhase.pulling),
+  };
+}
+
 String _leadText(MatchState match, String nameOne, String nameTwo) {
   final lead = match.ropePosition;
   if (lead == 0) return 'All square';
@@ -351,7 +386,15 @@ class _CenterColumn extends StatelessWidget {
           style: AppText.labelInverse,
         ),
         const Spacer(),
-        SizedBox(height: 140, child: GameWidget(game: game)),
+        // The tug scene, Figma's size (frame 19 is about 300 x 180).
+        SizedBox(
+          height: 180,
+          child: TugStage(
+            game: game,
+            left: _tugPhases(match).$1,
+            right: _tugPhases(match).$2,
+          ),
+        ),
         const SizedBox(height: 8),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 300),
@@ -430,7 +473,13 @@ class _PortraitLayout extends StatelessWidget {
                           Expanded(
                             child: Column(
                               children: [
-                                Expanded(child: GameWidget(game: game)),
+                                Expanded(
+                                  child: TugStage(
+                                    game: game,
+                                    left: _tugPhases(match).$1,
+                                    right: _tugPhases(match).$2,
+                                  ),
+                                ),
                                 const SizedBox(height: 6),
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(

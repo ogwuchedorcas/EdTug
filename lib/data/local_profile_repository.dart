@@ -12,6 +12,7 @@ class LocalProfileRepository implements ProfileRepository {
   static const _avatarKey = 'profile.avatarId';
   static const _ageKey = 'profile.ageBracket';
   static const _dirtyKey = 'profile.dirty';
+  static const _ownerKey = 'profile.ownerUid';
 
   @override
   Future<PlayerProfile?> load() async {
@@ -23,13 +24,24 @@ class LocalProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<void> save(PlayerProfile profile) async {
+  Future<void> save(PlayerProfile profile) => _write(profile, dirty: true);
+
+  @override
+  Future<void> saveFromCloud(PlayerProfile profile, String uid) =>
+      _write(profile, dirty: false, owner: uid);
+
+  Future<void> _write(
+    PlayerProfile profile, {
+    required bool dirty,
+    String? owner,
+  }) async {
     final m = profile.toMap();
     await Future.wait([
       _prefs.setString(_nicknameKey, m['nickname']! as String),
       _prefs.setString(_avatarKey, m['avatarId']! as String),
       _prefs.setString(_ageKey, m['ageBracket']! as String),
-      _prefs.setBool(_dirtyKey, true),
+      _prefs.setBool(_dirtyKey, dirty),
+      if (owner != null) _prefs.setString(_ownerKey, owner),
     ]);
   }
 
@@ -37,5 +49,13 @@ class LocalProfileRepository implements ProfileRepository {
   Future<bool> needsSync() async => _prefs.getBool(_dirtyKey) ?? false;
 
   @override
-  Future<void> markSynced() => _prefs.setBool(_dirtyKey, false);
+  Future<String?> ownerUid() async => _prefs.getString(_ownerKey);
+
+  @override
+  Future<void> markSynced(String uid) async {
+    await Future.wait([
+      _prefs.setBool(_dirtyKey, false),
+      _prefs.setString(_ownerKey, uid),
+    ]);
+  }
 }

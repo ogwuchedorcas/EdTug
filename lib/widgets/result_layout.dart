@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../theme/app_background.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_layout.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_text.dart';
+import 'entrance.dart';
 import 'primary_button.dart';
+import 'rotating_sunburst.dart';
 
 enum ResultKind { won, lost, draw }
 
@@ -46,6 +49,7 @@ class ResultLayout extends StatelessWidget {
   final VoidCallback? onPrimary;
   final VoidCallback onHome;
   final Widget? note; // e.g. "ended early" line under the scores
+  final Widget? hero; // e.g. animated Tugsy above the result tag
 
   const ResultLayout({
     super.key,
@@ -60,6 +64,7 @@ class ResultLayout extends StatelessWidget {
     this.primaryLabel,
     this.onPrimary,
     this.note,
+    this.hero,
   });
 
   @override
@@ -68,7 +73,10 @@ class ResultLayout extends StatelessWidget {
 
     return Scaffold(
       body: AppBackground(
-        backdrop: AppBackdrop.welcome,
+        // The Welcome background without its rays; the rays turn slowly
+        // underneath instead.
+        backdrop: AppBackdrop.celebrate,
+        underlay: const RotatingSunburst(),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -81,34 +89,63 @@ class ResultLayout extends StatelessWidget {
                       child: SingleChildScrollView(
                         child: Column(
                           children: [
+                            // The result arrives in order over about a
+                            // second: tag pops, title, subtitle, Tugsy,
+                            // then the scores count up and the stats rise.
                             const SizedBox(height: 44),
-                            _ResultTag(kind: kind),
+                            Entrance.pop(child: _ResultTag(kind: kind)),
                             const SizedBox(height: 20),
-                            Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              style: AppText.display,
+                            Entrance(
+                              delay: const Duration(milliseconds: 100),
+                              from: Offset.zero,
+                              scaleFrom: 0.85,
+                              curve: AppMotion.pop,
+                              child: Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: AppText.display,
+                              ),
                             ),
                             const SizedBox(height: 20),
-                            Text(
-                              subtitle,
-                              textAlign: TextAlign.center,
-                              style: AppText.bodyMuted,
+                            Entrance(
+                              delay: const Duration(milliseconds: 180),
+                              child: Text(
+                                subtitle,
+                                textAlign: TextAlign.center,
+                                style: AppText.bodyMuted,
+                              ),
+                            ),
+                            // v3 frames 27-29: the big Tugsy sits under the
+                            // subtitle, and the score row has no avatars.
+                            if (hero != null) ...[
+                              const SizedBox(height: 20),
+                              Entrance(
+                                delay: const Duration(milliseconds: 260),
+                                from: const Offset(0, 0.08),
+                                child: hero!,
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            const Entrance(
+                              delay: Duration(milliseconds: 380),
+                              child: Text(
+                                'Correct answers',
+                                style: AppText.caption,
+                              ),
                             ),
                             const SizedBox(height: 20),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
+                                Flexible(
                                   child: _Side(
                                     side: left,
-                                    winner: leftWon == true,
                                     dim: leftWon == false,
                                   ),
                                 ),
                                 const Padding(
-                                  padding: EdgeInsets.only(top: 38),
+                                  padding: EdgeInsets.fromLTRB(24, 12, 24, 0),
                                   child: Text(
                                     'vs',
                                     style: TextStyle(
@@ -119,27 +156,28 @@ class ResultLayout extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                Expanded(
+                                Flexible(
                                   child: _Side(
                                     side: right,
-                                    winner: leftWon == false,
                                     dim: leftWon == true,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 20),
-                            const Text(
-                              'Correct answers',
-                              style: AppText.caption,
-                            ),
                             if (note != null) ...[
                               const SizedBox(height: 8),
                               note!,
                             ],
-                            for (final (heading, stats) in statCards) ...[
+                            for (final (i, (heading, stats))
+                                in statCards.indexed) ...[
                               const SizedBox(height: 20),
-                              _StatsCard(heading: heading, stats: stats),
+                              Entrance(
+                                delay: Duration(milliseconds: 700 + 80 * i),
+                                child: _StatsCard(
+                                  heading: heading,
+                                  stats: stats,
+                                ),
+                              ),
                             ],
                             const SizedBox(height: 20),
                           ],
@@ -197,37 +235,25 @@ class _ResultTag extends StatelessWidget {
   }
 }
 
+/// One side of the score row: the score over the name. (v3 dropped the
+/// avatar circles here, so ResultSide.avatar and .avatarColor aren't shown.)
 class _Side extends StatelessWidget {
   final ResultSide side;
-  final bool winner;
   final bool dim; // the loser's score is lighter
-  const _Side({required this.side, required this.winner, required this.dim});
+  const _Side({required this.side, required this.dim});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Container(
-          width: 96,
-          height: 96,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: winner ? AppColors.accentSoft : side.avatarColor,
-            shape: BoxShape.circle,
-            border: winner
-                ? Border.all(color: AppColors.accent, width: 4)
-                : null,
-          ),
-          child: side.avatar,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '${side.score}',
+        // Counts up from 0 once the scores row has arrived.
+        CountUp(
+          value: side.score,
+          delay: const Duration(milliseconds: 420),
           style: AppText.score.copyWith(
             color: dim ? AppColors.textSecondary : AppColors.textPrimary,
           ),
         ),
-        const SizedBox(height: 6),
         Text(
           side.name,
           maxLines: 1,

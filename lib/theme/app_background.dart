@@ -10,6 +10,9 @@ enum AppBackdrop {
   welcome('assets/images/bg_welcome.svg'), // v3 01 Welcome background
   detail('assets/images/decor_detail.svg'),
   result('assets/images/decor_result.svg'),
+  // Welcome background without its rays: the result screen turns them
+  // separately (RotatingSunburst).
+  celebrate('assets/images/bg_result.svg'),
   signin('assets/images/bg_decor.svg'); // v3 uses BG/Decor here too
 
   const AppBackdrop(this.asset);

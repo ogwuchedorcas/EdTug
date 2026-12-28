@@ -1,5 +1,6 @@
 import 'package:edtug/widgets/avatar.dart';
 import 'package:edtug/widgets/result_layout.dart';
+import 'package:edtug/widgets/tugsy_rive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
@@ -64,6 +65,23 @@ class GameOverScreen extends ConsumerWidget {
       ('×${p.bestStreak}', 'Best combo'),
       ('${p.answered}', 'Answered'),
     ];
+  }
+
+  /// Tugsy's pose for the result: lost / draw, or for a win the trophy
+  /// when the winner answered 80% or more correctly, else the victory jump.
+  static TugsyPose _pose(ResultKind kind, PlayerProgress? winner) {
+    switch (kind) {
+      case ResultKind.lost:
+        return TugsyPose.gameLost;
+      case ResultKind.draw:
+        return TugsyPose.gameDraw;
+      case ResultKind.won:
+        final w = winner;
+        final accuracy = (w == null || w.answered == 0)
+            ? 0.0
+            : w.score / w.answered;
+        return accuracy >= 0.8 ? TugsyPose.gameWon2 : TugsyPose.gameWon1;
+    }
   }
 
   @override
@@ -153,6 +171,16 @@ class GameOverScreen extends ConsumerWidget {
                     ? (nameOne, _stats(match.playerOne))
                     : (nameTwo, _stats(match.playerTwo)),
               ],
+        hero: TugsyRive(
+          pose: _pose(
+            kind,
+            winner == null
+                ? null
+                : (winner == Player.one ? match.playerOne : match.playerTwo),
+          ),
+          width: 248,
+          height: 210,
+        ),
         note: _goalNote(ref),
         primaryLabel: 'Tug again',
         onPrimary: () => ref.read(matchProvider.notifier).rematch(),

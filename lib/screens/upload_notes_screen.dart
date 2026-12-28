@@ -279,6 +279,11 @@ class _UploadNotesScreenState extends ConsumerState<UploadNotesScreen> {
       // carry straight on to the quiz setup.
       _reset();
       await _onGenerate();
+    } on ProfileRestoreException catch (e) {
+      debugPrint('Profile restore failed: $e');
+      if (!mounted) return;
+      _reset(); // signed in, so the notes can be sent once back online
+      _say('Signed in. We will load your profile when you are back online.');
     } catch (e) {
       debugPrint('Google sign-in failed: $e');
       if (mounted) _say('Could not sign in. Please try again.');

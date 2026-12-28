@@ -88,6 +88,30 @@ async function main() {
     assertFails(bob.doc('users/alice/sets/set1').update({ name: 'Hacked' })));
   await test('owner can delete her set', () => assertSucceeds(alice.doc('users/alice/sets/set1').delete()));
 
+  console.log('\nProgress');
+  const LAST = { subjectId: 'science', topicId: 'plants', name: 'Plants', isNotes: false };
+  const PROGRESS = {
+    streak: 3, lastPlayedDay: '2026-12-28', goalNumber: 2, goalTarget: 5, goalDone: 1, lastStudied: LAST,
+  };
+  const mine = () => alice.doc('users/alice/progress/study');
+  await test('owner can save progress', () => assertSucceeds(mine().set(PROGRESS)));
+  await test('owner can save it before any match (nulls)', () =>
+    assertSucceeds(mine().set({ ...PROGRESS, streak: 0, lastPlayedDay: null, lastStudied: null })));
+  await test('owner can read it', () => assertSucceeds(mine().get()));
+  await test('a stranger cannot read it', () => assertFails(bob.doc('users/alice/progress/study').get()));
+  await test('a stranger cannot save it', () => assertFails(bob.doc('users/alice/progress/study').set(PROGRESS)));
+  await test('a visitor cannot save it', () => assertFails(visitor.doc('users/alice/progress/study').set(PROGRESS)));
+  await test('a negative streak is refused', () => assertFails(mine().set({ ...PROGRESS, streak: -1 })));
+  await test('a streak that is text is refused', () => assertFails(mine().set({ ...PROGRESS, streak: '3' })));
+  await test('a bad date is refused', () => assertFails(mine().set({ ...PROGRESS, lastPlayedDay: 'today' })));
+  await test('an extra field is refused', () => assertFails(mine().set({ ...PROGRESS, coins: 99 })));
+  await test('a missing field is refused', () => assertFails(mine().set({ streak: 3 })));
+  await test('an extra lastStudied field is refused', () =>
+    assertFails(mine().set({ ...PROGRESS, lastStudied: { ...LAST, x: 1 } })));
+  await test('any other progress document is refused', () =>
+    assertFails(alice.doc('users/alice/progress/other').set(PROGRESS)));
+  await test('progress cannot be deleted', () => assertFails(mine().delete()));
+
   console.log('\nUsage counters');
   await test('owner can read her usage', () => assertSucceeds(alice.doc('users/alice/usage/2026-11').get()));
   await test('a stranger cannot read it', () => assertFails(bob.doc('users/alice/usage/2026-11').get()));

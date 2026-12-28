@@ -12,11 +12,11 @@ import 'package:edtug/widgets/avatar.dart';
 import 'package:edtug/widgets/match_length_slider.dart';
 import 'package:edtug/widgets/primary_button.dart';
 import 'package:edtug/widgets/round_back_button.dart';
+import 'package:edtug/widgets/tugsy_rive.dart';
 import 'package:edtug/core/models/study_progress.dart';
 import 'package:edtug/providers/progress_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/svg.dart';
 
 import '../core/models/match_config.dart';
 import '../core/models/subject.dart';
@@ -345,6 +345,14 @@ class _MatchSetupScreenState extends ConsumerState<MatchSetupScreen> {
   }
 
   // ── 07 vs Tugsy setup ("versus") ────────────────────────────────────
+
+  /// Tugsy's outfit for each profile.
+  static TugsyPose _poseFor(AiProfile profile) {
+    if (identical(profile, AiProfile.professor)) return TugsyPose.glasses;
+    if (identical(profile, AiProfile.speedster)) return TugsyPose.sport;
+    return TugsyPose.scarf; // challenger
+  }
+
   Widget _buildTugsy(BuildContext context) {
     final (myName, myAvatar) = _me(listen: true);
     final profile = profiles[_profileIndex];
@@ -431,18 +439,15 @@ class _MatchSetupScreenState extends ConsumerState<MatchSetupScreen> {
                                 ),
                               ),
                               const SizedBox(width: 16),
-                              Container(
-                                width: 96,
-                                height: 96,
-                                alignment: Alignment.center,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.sunSoft,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: SvgPicture.asset(
-                                  'assets/images/tugsy.svg',
-                                  width: 76,
-                                  height: 68.4,
+                              // Each profile has its own outfit pose; no
+                              // circle behind him in v3 (frame 07).
+                              // Lands here from the Mode screen's vs Tugsy tile.
+                              Hero(
+                                tag: TugsyRive.heroVs,
+                                child: TugsyRive(
+                                  pose: _poseFor(profile),
+                                  width: 136,
+                                  height: 128,
                                 ),
                               ),
                               const SizedBox(width: 16),
@@ -460,8 +465,6 @@ class _MatchSetupScreenState extends ConsumerState<MatchSetupScreen> {
                             '${profile.name} Tugsy',
                             style: AppText.headingInverse,
                           ),
-                          const SizedBox(height: 10),
-                          _Pill(profile.description),
                           const SizedBox(height: 14),
                           _Meter(label: 'Speed', value: _speedOf(profile)),
                           const SizedBox(height: 6),
@@ -649,25 +652,6 @@ class _ArrowButton extends StatelessWidget {
           child: Icon(icon, color: AppColors.textPrimary, size: 26),
         ),
       ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  final String text;
-  const _Pill(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      decoration: BoxDecoration(
-        color: AppColors.sun,
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        border: Border.all(color: AppColors.borderStrong, width: 2),
-        boxShadow: AppShadows.chunky,
-      ),
-      child: Text(text, style: AppText.label),
     );
   }
 }

@@ -4,46 +4,102 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/services/auth_service.dart';
 import '../providers/auth_providers.dart';
 import '../providers/profile_providers.dart';
+import '../providers/progress_provider.dart';
 import '../providers/quiz_providers.dart';
 
+/// Google sign-in worked, but the account's profile could not be downloaded.
+class ProfileRestoreException implements Exception {
+  const ProfileRestoreException(this.cause);
+  final Object cause;
+
+  @override
+  String toString() => 'ProfileRestoreException: $cause';
+}
+
 /// "Continue with Google" for any screen. Returns what happened so the caller
-/// decides what to show. Throws if sign-in fails.
+/// decides what to show. Throws if sign-in fails, or a
+/// [ProfileRestoreException] if only the profile download failed.
+///
+/// The screen is greyed out and ignores taps until it finishes.
 Future<GoogleAuthResult> continueWithGoogleFlow(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final blocker = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const PopScope(
+      canPop: false, // the phone's back button too
+      child: Center(
+        child: CircularProgressIndicator(
+          color: Colors.white,
+          semanticsLabel: 'Signing in',
+        ),
+      ),
+    ),
+  );
+  navigator.push(blocker);
+  try {
+    return await _signIn(context, ref);
+  } finally {
+    // Remove exactly this layer, whatever else is open by now.
+    if (blocker.isActive) navigator.removeRoute(blocker);
+  }
+}
+
+Future<GoogleAuthResult> _signIn(BuildContext context, WidgetRef ref) async {
   // Grab this now: the screen may be gone by the time Google answers.
   final container = ProviderScope.containerOf(context, listen: false);
 
+  final hasProfile = container.read(profileProvider).value != null;
+
   final result = await container
       .read(authServiceProvider)
-      .continueWithGoogle(confirmSwitch: () => _confirmSwitch(context));
+      .continueWithGoogle(confirmSwitch: () => _confirmSwitch(context, hasProfile));
 
   // The uid may have changed, so everything keyed by it must be retaken.
   container.invalidate(uidProvider);
   container.invalidate(setsProvider);
 
   if (result == GoogleAuthResult.signedInToExisting) {
-    await _restoreAfterSwitch(container);
+    final uid = container.read(authServiceProvider).currentUid!;
+    try {
+      await container.read(profileProvider.notifier).syncWith(uid);
+    } catch (e) {
+      throw ProfileRestoreException(e);
+    }
+    try {
+      await container.read(progressProvider.notifier).syncWith(uid);
+    } catch (e) {
+      // The profile is back, so sign-in worked. progressSyncProvider retries,
+      // and until then the account's own progress can't be overwritten.
+      debugPrint('Progress: restore failed, will retry: $e');
+    }
   }
   return result;
 }
 
 /// The question the auth service asks before replacing this phone's account.
-Future<bool> _confirmSwitch(BuildContext context) async {
+/// [hasProfile] is false during onboarding, when there is nothing to replace.
+Future<bool> _confirmSwitch(BuildContext context, bool hasProfile) async {
   if (!context.mounted) return false;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Switch accounts?'),
-      content: const Text(
-        'This Google account already has an EDTug profile. If you switch, '
-        'the profile on this phone will be replaced by that one.',
+      content: Text(
+        hasProfile
+            ? 'This Google account already has an EDTug profile. If you '
+                  'switch, the profile and progress on this phone will be '
+                  'replaced by that one.'
+            : 'This Google account has already been used with EDTug. Switch '
+                  'to it on this phone?',
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Keep this one'),
+          child: Text(hasProfile ? 'Keep this one' : 'Not now'),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
@@ -53,15 +109,4 @@ Future<bool> _confirmSwitch(BuildContext context) async {
     ),
   );
   return ok ?? false;
-}
-
-/// After switching accounts: fetch that account's profile. If it has none,
-/// give it the profile that was on this phone.
-Future<void> _restoreAfterSwitch(ProviderContainer container) async {
-  final uid = container.read(authServiceProvider).currentUid;
-  if (uid == null) return;
-  final notifier = container.read(profileProvider.notifier);
-  final mine = container.read(profileProvider).value;
-  final restored = await notifier.restoreFromCloud(uid);
-  if (!restored && mine != null) await notifier.save(mine);
 }

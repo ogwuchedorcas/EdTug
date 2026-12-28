@@ -3,6 +3,7 @@ import 'package:edtug/theme/app_colors.dart';
 import 'package:edtug/theme/app_text.dart';
 import 'package:edtug/widgets/avatar.dart';
 import 'package:edtug/widgets/result_layout.dart';
+import 'package:edtug/widgets/tugsy_rive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -52,6 +53,17 @@ class OnlineResultScreen extends ConsumerWidget {
       },
       child: ResultLayout(
         kind: kind,
+        // Online doesn't record accuracy yet, so a win is always the
+        // victory jump (no trophy).
+        hero: TugsyRive(
+          pose: switch (kind) {
+            ResultKind.won => TugsyPose.gameWon1,
+            ResultKind.lost => TugsyPose.gameLost,
+            ResultKind.draw => TugsyPose.gameDraw,
+          },
+          width: 248,
+          height: 210,
+        ),
         title: title,
         subtitle: subtitle,
         left: ResultSide(

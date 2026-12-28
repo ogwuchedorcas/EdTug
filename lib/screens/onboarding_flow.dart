@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/services/auth_service.dart';
-import '../providers/auth_providers.dart';
+import '../widgets/google_sign_in_flow.dart';
 import 'player_setup_screen.dart';
 import 'sign_in_screen.dart';
 import 'welcome_screen.dart';
@@ -29,8 +29,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   Future<void> _google() async {
     setState(() => _busy = true);
     try {
-      final result = await ref.read(authServiceProvider).continueWithGoogle();
-      ref.invalidate(uidProvider); // the uid may have changed
+      final result = await continueWithGoogleFlow(context, ref);
       if (!mounted) return;
       switch (result) {
         case GoogleAuthResult.cancelled:
@@ -38,13 +37,17 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
         case GoogleAuthResult.linked:
           _go(_Step.setup); // a brand-new player: carry on to setup
         case GoogleAuthResult.signedInToExisting:
-          _snack('Welcome back! Your profile will be restored');
-          final uid = ref.read(authServiceProvider).currentUid;
-          final restored =
-              uid != null &&
-              await ref.read(profileProvider.notifier).restoreFromCloud(uid);
-          // No saved profile on that account: let them set one up.
-          if (!restored && mounted) _go(_Step.setup);
+          // The flow has already restored the profile, if there is one.
+          if (ref.read(profileProvider).value != null) {
+            _snack('Welcome back!');
+          } else {
+            _go(_Step.setup); // none on that account: let them set one up
+          }
+      }
+    } on ProfileRestoreException catch (e) {
+      debugPrint('Profile restore failed: $e');
+      if (mounted) {
+        _snack('Signed in, but we could not load your profile. Try again.');
       }
     } catch (e) {
       debugPrint('Google sign-in failed: $e');
