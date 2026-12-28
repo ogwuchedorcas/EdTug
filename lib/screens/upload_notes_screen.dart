@@ -7,6 +7,7 @@ import 'package:edtug/core/services/auth_service.dart';
 import 'package:edtug/debug/emulator_setup.dart';
 import 'package:edtug/providers/auth_providers.dart';
 import 'package:edtug/screens/review_screen.dart';
+import 'package:edtug/widgets/google_button.dart';
 import 'package:edtug/widgets/google_sign_in_flow.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -1092,46 +1093,7 @@ class _SignInCard extends StatelessWidget {
             style: AppText.bodyMuted,
           ),
           const SizedBox(height: 16),
-          // v3 "Social Button"
-          Opacity(
-            opacity: busy ? 0.6 : 1,
-            child: Container(
-              height: 56,
-              margin: const EdgeInsets.only(bottom: 4),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: AppColors.borderStrong, width: 2),
-                boxShadow: AppShadows.chunky,
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  onTap: busy ? null : onGoogle,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Row(
-                      children: [
-                        Image.asset(
-                          'assets/images/google_g.png',
-                          width: 24,
-                          height: 24,
-                        ),
-                        const SizedBox(width: 14),
-                        const Expanded(
-                          child: Text(
-                            'Continue with Google',
-                            style: AppText.bodyStrong,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          GoogleButton(onTap: busy ? null : onGoogle),
           const SizedBox(height: 12),
           SecondaryButton(
             label: 'Not now',

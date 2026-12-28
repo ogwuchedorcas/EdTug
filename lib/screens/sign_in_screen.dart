@@ -1,7 +1,6 @@
 import 'package:edtug/theme/app_background.dart';
-import 'package:edtug/theme/app_colors.dart';
-import 'package:edtug/theme/app_layout.dart';
 import 'package:edtug/theme/app_text.dart';
+import 'package:edtug/widgets/google_button.dart';
 import 'package:edtug/widgets/inline_alert.dart';
 import 'package:edtug/widgets/screen_frame.dart';
 import 'package:edtug/widgets/secondary_button.dart';
@@ -60,16 +59,7 @@ class SignInScreen extends StatelessWidget {
                       style: AppText.bodyMuted,
                     ),
                     const SizedBox(height: 48),
-                    _SocialButton(
-                      label: 'Continue with Google',
-                      icon: Image.asset(
-                        'assets/images/google_g.png',
-                        width: 24,
-                        height: 24,
-                        fit: BoxFit.contain,
-                      ),
-                      onTap: onGoogle,
-                    ),
+                    GoogleButton(onTap: onGoogle),
                     const SizedBox(height: 24),
                   ],
                 ),
@@ -88,52 +78,6 @@ class SignInScreen extends StatelessWidget {
             ),
             const SizedBox(height: 32),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// v3 "Social Button": white, dark outline, chunky shadow, logo then label.
-class _SocialButton extends StatelessWidget {
-  final String label;
-  final Widget icon;
-  final VoidCallback? onTap;
-
-  const _SocialButton({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: onTap == null ? 0.6 : 1,
-      child: Container(
-        height: 56,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: AppColors.borderStrong, width: 2),
-          boxShadow: AppShadows.chunky,
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  SizedBox(width: 24, height: 24, child: icon),
-                  const SizedBox(width: 14),
-                  Expanded(child: Text(label, style: AppText.bodyStrong)),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

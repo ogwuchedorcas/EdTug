@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:edtug/data/realtime_database.dart';
@@ -26,34 +24,6 @@ Future<void> connectToEmulators() async {
   // realtimeDatabase.setLoggingEnabled(true); // TEMPORARY, remove later
   realtimeDatabase.useDatabaseEmulator(_host, 9000);
   debugPrint('Using Firebase EMULATORS at $_host');
-}
-
-/// TEMPORARY. Waits for sign-in, checks we can get an ID token, then tries
-/// one write. With our locked rules the write must be REFUSED.
-Future<void> probeRealtimeDatabase() async {
-  try {
-    final user = await FirebaseAuth.instance
-        .authStateChanges()
-        .firstWhere((u) => u != null)
-        .timeout(const Duration(seconds: 20));
-    debugPrint('RTDB probe: signed in as ${user!.uid}');
-    final token = await user.getIdToken();
-    debugPrint('RTDB probe: ID token ok, length ${token?.length}');
-  } catch (e) {
-    debugPrint('RTDB probe: could not get an ID token: $e');
-  }
-
-  try {
-    await realtimeDatabase
-        .ref('probe')
-        .set('hello')
-        .timeout(const Duration(seconds: 30));
-    debugPrint('RTDB probe: write ACCEPTED (rules are NOT applying!)');
-  } on FirebaseException catch (e) {
-    debugPrint('RTDB probe: refused, code "${e.code}"');
-  } on TimeoutException {
-    debugPrint('RTDB probe: no answer in 30 s');
-  }
 }
 
 const _testEmail = 'tester@edtug.test';

@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "scripts": {
     "check": "node upload.js --check",
-    "upload": "node upload.js"
+    "test": "node test_tools.js",
+    "upload:emulator": "node upload.js --emulator",
+    "upload:real": "node upload.js --real"
   },
   "dependencies": {
     "firebase-admin": "^14.5.0"

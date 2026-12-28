@@ -52,19 +52,23 @@ class FirebaseOnlineRoomService implements OnlineRoomService {
   OnlineFailure _failure(FirebaseException e) => switch (e.code) {
     'permission-denied' => const OnlineFailure(
       OnlineFailureKind.denied,
-      'The database refused this.',
+      'Something went wrong with this room. Please make a new one.',
     ),
     'network-error' || 'disconnected' || 'unavailable' => const OnlineFailure(
       OnlineFailureKind.network,
-      'No connection.',
+      'No connection. Check your internet and try again.',
     ),
-    _ => OnlineFailure(OnlineFailureKind.unknown, 'Database error: ${e.code}'),
+    _ => const OnlineFailure(
+      OnlineFailureKind.unknown,
+      'Something went wrong. Please try again.',
+    ),
   };
 
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action();
     } on FirebaseException catch (e) {
+      debugPrint('online: database error ${e.code}');
       throw _failure(e);
     }
   }
@@ -175,37 +179,38 @@ class FirebaseOnlineRoomService implements OnlineRoomService {
     );
   }
 
+  static const _notFound = OnlineFailure(
+    OnlineFailureKind.roomNotFound,
+    'We could not find that room. Check the code and try again.',
+  );
+
   @override
-  Future<void> joinRoom(String code, OnlineSeat guest) async {
-    final clean = code.trim().toUpperCase();
-    if (!RegExp(r'^[2-9A-HJKMNP-Z]{6}$').hasMatch(clean)) {
-      throw const OnlineFailure(OnlineFailureKind.roomNotFound, 'No such room.');
-    }
-    final snap = await _guard(() => _db.ref('rooms/$clean').get());
-    final root = asStringMap(snap.value);
-    final meta = asStringMap(root?['meta']);
-    if (root == null || meta == null) {
-      throw const OnlineFailure(OnlineFailureKind.roomNotFound, 'No such room.');
-    }
-    if (meta['source'] != 'builtin') {
-      throw const OnlineFailure(
-        OnlineFailureKind.unknown,
-        'This kind of room is not supported yet.',
-      );
-    }
-    if (asStringMap(root['seats'])?['p2'] != null) {
-      throw const OnlineFailure(OnlineFailureKind.roomFull, 'The room is full.');
-    }
-    await _guard(() => _db.ref('rooms/$clean/seats/p2').set(_seatMap(guest)));
+  Future<OnlineRoom> findRoom(String code) async {
+    if (!RegExp(r'^[2-9A-HJKMNP-Z]{6}$').hasMatch(code)) throw _notFound;
+    final snap = await _guard(() => _db.ref('rooms/$code').get());
+    // Null too when the host closed the room.
+    return parseRoom(code, snap.value) ?? (throw _notFound);
   }
 
   @override
-  Stream<OnlineRoom> watchRoom(String code) => _db
+  Future<void> joinRoom(String code, OnlineSeat guest) async {
+    try {
+      await _guard(() => _db.ref('rooms/$code/seats/p2').set(_seatMap(guest)));
+    } on OnlineFailure catch (e) {
+      if (e.kind != OnlineFailureKind.denied) rethrow;
+      // Something changed between looking and sitting down.
+      throw const OnlineFailure(
+        OnlineFailureKind.roomFull,
+        'That room was just taken or closed. Ask your friend for a new code.',
+      );
+    }
+  }
+
+  @override
+  Stream<OnlineRoom?> watchRoom(String code) => _db
       .ref('rooms/$code')
       .onValue
-      .map((e) => parseRoom(code, e.snapshot.value))
-      .where((r) => r != null)
-      .map((r) => r!);
+      .map((e) => parseRoom(code, e.snapshot.value));
 
   @override
   Future<void> goOnline(String code) async {
@@ -224,14 +229,62 @@ class FirebaseOnlineRoomService implements OnlineRoomService {
   }
 
   @override
-  Future<void> leaveRoom(String code) async {
+  Future<void> leaveRoom(
+    String code, {
+    required bool isHost,
+    required RoomExit exit,
+  }) async {
     await _connSub?.cancel();
     _connSub = null;
     final ref = _db.ref('rooms/$code/presence/${_uid()}');
     await _guard(() async {
       await ref.onDisconnect().cancel();
       await ref.set(ServerValue.timestamp);
+      // Clean up last: only a seated player may write their presence, and if
+      // both leave together, whoever comes second sees that the other is gone.
+      switch (exit) {
+        case RoomExit.beforeStart when isHost:
+          await _deleteRoom(code);
+        case RoomExit.beforeStart:
+          await _db.ref('rooms/$code/seats/p2').remove();
+        case RoomExit.duringMatch:
+          break;
+        case RoomExit.afterMatch:
+          try {
+            await _deleteRoom(code);
+          } on FirebaseException catch (e) {
+            // Refused while the friend is still there: they delete it later.
+            if (e.code != 'permission-denied') rethrow;
+            debugPrint('online: room $code kept, friend still there');
+          }
+      }
     });
+  }
+
+  /// All or nothing: the rules allow the decks and answers to go only together
+  /// with their room.
+  Future<void> _deleteRoom(String code) async {
+    await _db.ref().update({
+      'rooms/$code': null,
+      'decks/$code': null,
+      'answers/$code': null,
+    });
+    debugPrint('online: room $code deleted');
+  }
+
+  @override
+  Future<Map<int, String>> loadDeck(String code, String roundId) async {
+    final snap = await _guard(
+      () => _db.ref('decks/$code/$roundId/${_uid()}').get(),
+    );
+    // Keys 1, 2, 3... can come back as a List (slot 0 empty).
+    final raw = snap.value;
+    final map = raw is List ? raw.asMap() : raw;
+    if (map is! Map) return const {};
+    return {
+      for (final e in map.entries)
+        if (e.value is String) int.parse('${e.key}'): e.value as String,
+    };
   }
 
   @override

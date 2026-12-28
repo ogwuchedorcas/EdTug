@@ -13,6 +13,7 @@ import '../core/online/online_ids.dart';
 import '../core/online/online_match_state.dart';
 import '../core/online/online_room.dart';
 import '../core/online/online_round_view.dart';
+import '../core/repositories/question_repo.dart';
 import '../data/firebase_online_room_service.dart';
 import '../data/realtime_database.dart';
 import 'auth_providers.dart';
@@ -32,13 +33,14 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
 
   OnlineRoomService get _service => ref.read(onlineRoomServiceProvider);
 
-  StreamSubscription<OnlineRoom>? _roomSub;
+  StreamSubscription<OnlineRoom?>? _roomSub;
   StreamSubscription<bool>? _connSub;
   Timer? _ticker;
   List<Question> _pool = const [];
   OnlineDeck? _deck;
   String? _myRoundId;
-  bool _loadingPool = false;
+  int _session = 0; // goes up when a room attempt is replaced or given up
+  bool _isHost = false;
   bool _creating = false;
   bool _startSent = false;
   bool _readyRequested = false; // the guest tapped "I'm ready"
@@ -66,11 +68,12 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
   }
 
   void _reset() {
+    _session++;
     _cancelAll();
     _pool = const [];
     _deck = null;
     _myRoundId = null;
-    _loadingPool = false;
+    _isHost = false;
     _creating = false;
     _startSent = false;
     _readyRequested = false;
@@ -89,13 +92,17 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
   }
 
   Future<void> _run(Future<void> Function() body) async {
+    final session = _session;
     try {
       await body();
-    } on OnlineFailure catch (e) {
-      _fail(e.message);
     } catch (e) {
       debugPrint('online: $e');
-      _fail('Something went wrong. Please try again.');
+      if (session != _session) return; // about a room we already left
+      _fail(
+        e is OnlineFailure
+            ? e.message
+            : 'Something went wrong. Please try again.',
+      );
     }
   }
 
@@ -105,41 +112,94 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
     required String name,
     required String avatarId,
     required String topicId,
-    required String contentVersion,
     required Duration duration,
   }) async {
     _reset();
+    state = _initial;
+    final session = _session;
     await _run(() async {
       final uid = await ref.read(uidProvider.future);
-      _pool = await ref.read(questionRepositoryProvider).getQuestions(topicId);
+      final repo = ref.read(questionRepositoryProvider);
+      await repo.refresh(); // so the room gets the newest questions
+      final pack = await repo.getPack(topicId);
+      if (session != _session) return;
       final code = await _service.createRoom(
         host: OnlineSeat(uid: uid, name: name, avatarId: avatarId),
         topicId: topicId,
-        contentVersion: contentVersion,
+        // The version of the questions we really have, not of the topic list:
+        // it decides which answer keys the server uses.
+        contentVersion: '${pack.version}',
         duration: duration,
       );
+      if (session != _session) return _giveBack(code, isHost: true);
+      _pool = pack.questions;
+      _isHost = true;
       await _enter(code, uid);
     });
   }
 
+  /// Checks everything first and takes the seat last, so a friend who can't
+  /// play never blocks the room.
   Future<void> joinRoom({
     required String code,
     required String name,
     required String avatarId,
   }) async {
     _reset();
+    state = _initial;
+    final session = _session;
     await _run(() async {
       final uid = await ref.read(uidProvider.future);
       final clean = code.trim().toUpperCase();
+      final room = await _service.findRoom(clean);
+      _checkCanJoin(room, uid);
+      final pool = await _loadGuestPool(room);
+      if (session != _session) return;
       await _service.joinRoom(
         clean,
         OnlineSeat(uid: uid, name: name, avatarId: avatarId),
       );
+      if (session != _session) return _giveBack(clean, isHost: false);
+      _pool = pool;
       await _enter(clean, uid);
     });
   }
 
+  void _checkCanJoin(OnlineRoom room, String uid) {
+    if (room.host.uid == uid) {
+      throw const OnlineFailure(
+        OnlineFailureKind.denied,
+        'This is your own room. Send the code to a friend.',
+      );
+    }
+    if (room.guest != null || room.currentRoundId != null) {
+      throw const OnlineFailure(
+        OnlineFailureKind.roomFull,
+        'That room is full. Ask your friend for a new code.',
+      );
+    }
+    final lostAt = room.presence[room.host.uid];
+    if (lostAt is int && _service.serverNowMs - lostAt > hostGoneAfterMs) {
+      throw const OnlineFailure(
+        OnlineFailureKind.roomNotFound,
+        'Your friend has left that room. Ask them for a new code.',
+      );
+    }
+  }
+
+  /// The player gave up while the server was still answering, so nobody is
+  /// waiting for this room any more.
+  Future<void> _giveBack(String code, {required bool isHost}) async {
+    debugPrint('online: giving back room $code');
+    try {
+      await _service.leaveRoom(code, isHost: isHost, exit: RoomExit.beforeStart);
+    } catch (e) {
+      debugPrint('online: could not give back $code: $e');
+    }
+  }
+
   Future<void> _enter(String code, String uid) async {
+    final session = _session;
     state = OnlineMatchState(
       phase: OnlinePhase.lobby,
       myUid: uid,
@@ -147,6 +207,7 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
       nowMs: _service.serverNowMs,
     );
     await _service.goOnline(code);
+    if (session != _session) return; // left meanwhile; leave() did the rest
     _connSub = _service.watchConnection(code).listen((c) {
       debugPrint(
         'online: connection=$c at ${DateTime.now().toIso8601String()}',
@@ -164,11 +225,17 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
 
   Future<void> leave() async {
     final code = state.code;
+    final isHost = _isHost;
+    final exit = state.phase == OnlinePhase.finished
+        ? RoomExit.afterMatch
+        : state.room?.currentRoundId == null
+        ? RoomExit.beforeStart
+        : RoomExit.duringMatch;
     _reset();
     state = _initial;
     if (code == null) return;
     try {
-      await _service.leaveRoom(code);
+      await _service.leaveRoom(code, isHost: isHost, exit: exit);
     } catch (e) {
       debugPrint('online: leave failed $e');
     }
@@ -190,8 +257,12 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
 
   // ---------- reacting to the room ----------
 
-  void _onRoom(OnlineRoom room) {
+  void _onRoom(OnlineRoom? room) {
     if (state.phase == OnlinePhase.failed) return;
+    if (room == null) {
+      _onRoomGone();
+      return;
+    }
     // My own presence shows a lost-time, yet I am connected: it was a false
     // alarm (or I am back), so say "online" again.
     final mine = room.presence[state.myUid];
@@ -205,36 +276,54 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
 
     state = state.copyWith(room: room);
     unawaited(
-      _run(() async {
-        if (_pool.isEmpty) {
-          await _loadGuestPool(room);
-          if (_pool.isEmpty) return;
-        }
-        await _drive(state.room ?? room);
-      }),
+      _run(() => _drive(room)),
     );
   }
 
-  /// The guest loads the topic's questions, but only if its copy of the topic
-  /// has the same contentVersion as the host's.
-  Future<void> _loadGuestPool(OnlineRoom room) async {
-    if (_loadingPool) return;
-    _loadingPool = true;
+  void _onRoomGone() {
+    // Before the first snapshot this only means "not loaded yet".
+    if (state.room == null) return;
+    // The friend left last and tidied up. Keep showing the result.
+    if (state.phase == OnlinePhase.finished) return;
+    if (state.phase != OnlinePhase.playing) {
+      return _fail('Your friend closed the room.');
+    }
+    // We were offline when the match ended. Show the result if time is up.
+    _tick();
+    if (state.phase != OnlinePhase.finished) {
+      _fail('The match is over and your friend has left.');
+    }
+  }
+
+  /// The guest needs the same version of the questions as the host. If it
+  /// differs, new content may have come out while this app was open.
+  Future<List<Question>> _loadGuestPool(OnlineRoom room) async {
     final repo = ref.read(questionRepositoryProvider);
-    String? local;
-    for (final subject in await repo.getSubjects()) {
-      for (final topic in await repo.getTopics(subject.id)) {
-        if (topic.id == room.topicId) local = topic.contentVersion.toString();
+    final wanted = int.tryParse(room.contentVersion) ?? 0;
+
+    Future<QuestionPack?> load() async {
+      try {
+        return await repo.getPack(room.topicId);
+      } on QuestionDataException {
+        return null; // a topic this phone doesn't know (yet)
       }
     }
-    if (local != room.contentVersion) {
-      _fail(
-        'Your questions for this topic are a different version from your '
-        "friend's. Update the app and try again.",
-      );
-      return;
+
+    var pack = await load();
+    if (pack?.version != wanted) {
+      await repo.refresh();
+      pack = await load();
     }
-    _pool = await repo.getQuestions(room.topicId);
+    if (pack != null && pack.version == wanted) return pack.questions;
+
+    throw OnlineFailure(
+      OnlineFailureKind.unknown,
+      pack != null && pack.version > wanted
+          ? "Your friend's questions are out of date. Ask them to make a new "
+                'room.'
+          : 'We could not get the newest questions. Check your internet and '
+                'try again.',
+    );
   }
 
   Future<void> _drive(OnlineRoom room) async {
@@ -245,6 +334,9 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
     final me = s.myUid;
     final isHost = room.host.uid == me;
     final guest = room.guest;
+    final session = _session;
+    // The friend left: a tap on Start was meant for them, not the next one.
+    if (guest == null) _startRequested = false;
 
     if (s.phase == OnlinePhase.lobby && guest != null) {
       state = s.copyWith(phase: OnlinePhase.preparing);
@@ -255,18 +347,21 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
     if (_myRoundId == null && !_creating) {
       String? rid;
       if (isHost && guest != null) rid = newRoundId();
-      if (!isHost && _readyRequested && room.pendingRoundId != null) {
+      // Already ready: this guest left and came back.
+      if (!isHost &&
+          (_readyRequested || room.readyUids.contains(me)) &&
+          room.pendingRoundId != null) {
         rid = room.pendingRoundId;
       }
       if (rid != null) {
         _creating = true;
-        final deck = OnlineDeck.build(
-          _pool,
-          Duration(milliseconds: room.durationMs),
-        );
+        final deck = await _prepareDeck(room, rid);
+        if (session != _session) return;
         _deck = deck;
-        await _service.commitDeck(room.code, rid, deck);
-        await _service.markReady(room.code, rid);
+        if (!room.readyUids.contains(me)) {
+          await _service.markReady(room.code, rid);
+          if (session != _session) return;
+        }
         _myRoundId = rid;
       }
     }
@@ -296,6 +391,35 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
         question: _deck!.forTurn(1),
       );
     }
+  }
+
+  /// The deck this player already committed for the round, or a new one.
+  Future<OnlineDeck> _prepareDeck(OnlineRoom room, String rid) async {
+    if (!_isHost) {
+      final mine = await _service.loadDeck(room.code, rid);
+      if (mine.isNotEmpty) {
+        return OnlineDeck.fromEntries(_pool, mine) ??
+            (throw const OnlineFailure(
+              OnlineFailureKind.unknown,
+              'Your questions changed. Please make a new room.',
+            ));
+      }
+    }
+    final deck = OnlineDeck.build(
+      _pool,
+      Duration(milliseconds: room.durationMs),
+    );
+    try {
+      await _service.commitDeck(room.code, rid, deck);
+    } on OnlineFailure catch (e) {
+      if (e.kind != OnlineFailureKind.denied) rethrow;
+      // Nearly always: this topic version has no answer keys on the server.
+      throw const OnlineFailure(
+        OnlineFailureKind.denied,
+        "This topic can't be played online yet. Please try another one.",
+      );
+    }
+    return deck;
   }
 
   // ---------- the clock ----------

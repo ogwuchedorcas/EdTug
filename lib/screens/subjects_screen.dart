@@ -7,6 +7,7 @@ import 'package:edtug/screens/upload_notes_screen.dart';
 import 'package:edtug/theme/app_background.dart';
 import 'package:edtug/theme/subject_style.dart';
 import 'package:edtug/widgets/list_row.dart';
+import 'package:edtug/widgets/load_error.dart';
 import 'package:edtug/widgets/primary_button.dart';
 import 'package:edtug/widgets/round_back_button.dart';
 import 'package:flutter/material.dart';
@@ -57,10 +58,7 @@ class SubjectsScreen extends ConsumerWidget {
                               child: CircularProgressIndicator(),
                             ),
                           ),
-                          error: (e, _) => Text(
-                            'Could not load subjects: $e',
-                            style: AppText.bodyMuted,
-                          ),
+                          error: (_, _) => const LoadError(what: 'subjects'),
                           data: (list) => Column(
                             children: [
                               for (var i = 0; i < list.length; i++) ...[

@@ -22,6 +22,19 @@ class OnlineDeck {
     return OnlineDeck(List.generate(turnsFor(duration), (_) => deck.next()));
   }
 
+  /// Rebuilds a deck this player already committed, e.g. after leaving the room
+  /// and coming back. Null if it doesn't fit the questions on this phone.
+  static OnlineDeck? fromEntries(List<Question> pool, Map<int, String> entries) {
+    final byId = {for (final q in pool) q.id: q};
+    final questions = <Question>[];
+    for (var turn = 1; turn <= entries.length; turn++) {
+      final q = byId[entries[turn]];
+      if (q == null) return null;
+      questions.add(q);
+    }
+    return questions.isEmpty ? null : OnlineDeck(questions);
+  }
+
   Question forTurn(int turn) => questions[turn - 1];
 
   /// What the phone commits to decks/{room}/{round}/{uid}: {"1": "q7", ...}

@@ -14,6 +14,7 @@ import 'package:edtug/theme/app_layout.dart';
 import 'package:edtug/widgets/app_chip.dart';
 import 'package:edtug/widgets/inline_alert.dart';
 import 'package:edtug/widgets/list_row.dart';
+import 'package:edtug/widgets/load_error.dart';
 import 'package:edtug/widgets/match_length_slider.dart';
 import 'package:edtug/widgets/sky_header.dart';
 import 'package:edtug/widgets/primary_button.dart';
@@ -51,18 +52,19 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
         .read(profileProvider)
         .when(data: (p) => p, loading: () => null, error: (_, _) => null);
 
+    final notifier = ref.read(onlineMatchProvider.notifier);
     try {
-      await ref
-          .read(onlineMatchProvider.notifier)
+      await notifier
           .hostRoom(
             name: me?.nickname ?? 'Player',
             avatarId: me?.avatarId ?? 'fox',
             topicId: topic.id,
-            contentVersion: topic.contentVersion.toString(),
             duration: _length,
           )
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
+      // Give up for real: a late answer must not open a room behind our back.
+      unawaited(notifier.leave());
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -70,7 +72,10 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
       });
       return;
     }
-    if (!mounted) return;
+    if (!mounted) {
+      unawaited(notifier.leave()); // the player went back while we were waiting
+      return;
+    }
 
     final s = ref.read(onlineMatchProvider);
     if (s.phase == OnlinePhase.failed) {
@@ -131,9 +136,7 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
         backdrop: AppBackdrop.decor,
         child: subjects.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(
-            child: Text('Could not load subjects: $e', style: AppText.bodyMuted),
-          ),
+          error: (_, _) => _loadError('subjects'),
           data: (subjectList) {
             if (subjectList.isEmpty) {
               return const Center(
@@ -145,9 +148,7 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
 
             return topics.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(
-                child: Text('Could not load topics: $e', style: AppText.bodyMuted),
-              ),
+              error: (_, _) => _loadError('topics'),
               data: (topicList) {
                 if (topicList.isEmpty) {
                   return const Center(
@@ -166,6 +167,28 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
     );
   }
 
+  static const _header = SkyHeader(
+    color: AppColors.grass,
+    title: 'Create a room',
+    subtitle: 'Both players get questions from this topic.',
+  );
+
+  /// Keeps the header, so there is still a back button.
+  Widget _loadError(String what) => SingleChildScrollView(
+    child: Column(
+      children: [
+        _header,
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: AppLayout.menuMaxWidth(context)),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: LoadError(what: what),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _form(
     List<Subject> subjects,
     Subject subject,
@@ -179,11 +202,7 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
           child: SingleChildScrollView(
             child: Column(
               children: [
-                const SkyHeader(
-                  color: AppColors.grass,
-                  title: 'Create a room',
-                  subtitle: 'Both players get questions from this topic.',
-                ),
+                _header,
                 Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxWidth),

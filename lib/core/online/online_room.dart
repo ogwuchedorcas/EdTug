@@ -69,6 +69,18 @@ class OnlineFailure implements Exception {
 }
 
 /// The menu the match code orders from. No Firebase in here.
+/// When a player leaves, which decides what is cleaned up. The rules check it.
+enum RoomExit {
+  /// The host's leaving deletes the room; the friend only frees their seat.
+  beforeStart,
+
+  /// Everything stays, so the other player can finish the match.
+  duringMatch,
+
+  /// The last player to leave deletes the room.
+  afterMatch,
+}
+
 abstract interface class OnlineRoomService {
   /// The server's clock in ms (phone clock plus the measured offset).
   int get serverNowMs;
@@ -88,19 +100,32 @@ abstract interface class OnlineRoomService {
     required Duration duration,
   });
 
-  /// Takes seat 2. Throws roomNotFound or roomFull.
+  /// Looks at a room without joining it. Throws roomNotFound.
+  Future<OnlineRoom> findRoom(String code);
+
+  /// Takes seat 2. Check the room with [findRoom] first.
   Future<void> joinRoom(String code, OnlineSeat guest);
 
-  Stream<OnlineRoom> watchRoom(String code);
+  /// Null once the room is closed (the host gave up seat 1).
+  Stream<OnlineRoom?> watchRoom(String code);
 
   /// Sets presence to true and registers "stamp the time if I drop".
   Future<void> goOnline(String code);
 
   /// Stops watching the connection and marks us as gone (a lost-time), so the
-  /// opponent can end the match after the usual wait.
-  Future<void> leaveRoom(String code);
+  /// opponent can end the match after the usual wait. [exit] decides what else
+  /// is cleaned up.
+  Future<void> leaveRoom(
+    String code, {
+    required bool isHost,
+    required RoomExit exit,
+  });
 
   Future<void> commitDeck(String code, String roundId, OnlineDeck deck);
+
+  /// The deck I already committed for this round (turn -> question id), or
+  /// empty. A committed deck can't be replaced.
+  Future<Map<int, String>> loadDeck(String code, String roundId);
   Future<void> markReady(String code, String roundId);
 
   /// Host only. Needs both players ready.

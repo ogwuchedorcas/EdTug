@@ -8,13 +8,13 @@ import '../core/models/subject.dart';
 import '../core/models/topic.dart';
 import '../core/repositories/question_repo.dart';
 
-class LocalQuestionRepository implements QuestionRepository {
+class LocalQuestionRepository extends QuestionRepository {
   static const _basePath = 'assets/content';
   static const _indexPath = '$_basePath/index.json';
 
   List<Subject>? _subjects;
   List<Topic>? _topics;
-  final Map<String, List<Question>> _questionCache = {};
+  final Map<String, QuestionPack> _packs = {};
 
   /// Reads index.json once. Later calls return immediately.
   Future<void> _loadIndex() async {
@@ -71,8 +71,8 @@ class LocalQuestionRepository implements QuestionRepository {
   }
 
   @override
-  Future<List<Question>> getQuestions(String topicId) async {
-    final cached = _questionCache[topicId];
+  Future<QuestionPack> getPack(String topicId) async {
+    final cached = _packs[topicId];
     if (cached != null) return cached;
 
     await _loadIndex();
@@ -115,7 +115,10 @@ class LocalQuestionRepository implements QuestionRepository {
       );
     }
 
-    return _questionCache[topicId] = questions;
+    return _packs[topicId] = QuestionPack(
+      version: topic.contentVersion,
+      questions: questions,
+    );
   }
 
   /// math_add_subtract -> assets/content/math/add_subtract.json

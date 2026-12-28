@@ -50,9 +50,9 @@ class _OnlineJoinScreenState extends ConsumerState<OnlineJoinScreen> {
         .read(profileProvider)
         .when(data: (p) => p, loading: () => null, error: (_, _) => null);
 
+    final notifier = ref.read(onlineMatchProvider.notifier);
     try {
-      await ref
-          .read(onlineMatchProvider.notifier)
+      await notifier
           .joinRoom(
             code: code,
             name: me?.nickname ?? 'Player',
@@ -60,6 +60,8 @@ class _OnlineJoinScreenState extends ConsumerState<OnlineJoinScreen> {
           )
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
+      // Give up for real: a late answer must not open a room behind our back.
+      unawaited(notifier.leave());
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -67,7 +69,10 @@ class _OnlineJoinScreenState extends ConsumerState<OnlineJoinScreen> {
       });
       return;
     }
-    if (!mounted) return;
+    if (!mounted) {
+      unawaited(notifier.leave()); // the player went back while we were waiting
+      return;
+    }
 
     final s = ref.read(onlineMatchProvider);
     if (s.phase == OnlinePhase.failed) {

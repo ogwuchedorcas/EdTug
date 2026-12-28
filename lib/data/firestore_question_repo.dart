@@ -8,30 +8,58 @@ import '../core/models/subject.dart';
 import '../core/models/topic.dart';
 import '../core/repositories/question_repo.dart';
 
-/// A downloaded pack: its version, and its questions.
-typedef _Pack = ({int version, List<Question> questions});
+/// Reads one document: the copy saved on the phone, or the one on the server.
+/// Null (or an error) when there isn't one.
+typedef ReadDoc =
+    Future<Map<String, dynamic>?> Function(String path, {required bool saved});
+
+ReadDoc _firestoreReader() => (path, {required saved}) async {
+  final snap = await FirebaseFirestore.instance
+      .doc(path)
+      .get(GetOptions(source: saved ? Source.cache : Source.server));
+  return snap.data();
+};
 
 /// Reads content from Firestore, keeps a copy on the device, and falls back
-/// to [fallback] (the bundled files) whenever Firestore can't be used.
-class FirestoreQuestionRepository implements QuestionRepository {
-  static const _serverTimeout = Duration(seconds: 6);
+/// to the bundled files whenever Firestore can't be used.
+///
+/// The saved list of topics is shown at once; the newest one is fetched in the
+/// background and announced through [changes].
+class FirestoreQuestionRepository extends QuestionRepository {
+  FirestoreQuestionRepository({
+    required QuestionRepository fallback,
+    ReadDoc? read, // tests pass their own
+    Duration serverTimeout = const Duration(seconds: 6),
+  }) : _fallback = fallback,
+       _read = read ?? _firestoreReader(),
+       _serverTimeout = serverTimeout;
+
+  static const _indexPath = 'content/index';
   static const _retryDelay = Duration(minutes: 1);
 
-  final FirebaseFirestore _db;
   final QuestionRepository _fallback;
+  final ReadDoc _read;
+  final Duration _serverTimeout;
 
   List<Subject>? _subjects;
   List<Topic>? _topics;
-  final Map<String, List<Question>> _questionCache = {};
+  bool _bundledShown = false; // the bundled list was handed out
+  final Map<String, QuestionPack> _packs = {};
 
-  Future<void>? _indexLoading; // shared by callers that arrive together
-  DateTime? _retryAfter; // after a failure, skip Firestore for a minute
+  // Shared by callers that arrive together.
+  Future<void>? _loading;
+  Future<void>? _fetching;
 
-  FirestoreQuestionRepository({
-    required QuestionRepository fallback,
-    FirebaseFirestore? firestore,
-  })  : _fallback = fallback,
-        _db = firestore ?? FirebaseFirestore.instance;
+  // After a failure, don't make the player wait again for a minute.
+  DateTime? _retryIndexAfter;
+  final Map<String, DateTime> _retryPackAfter = {};
+
+  final _changes = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  void dispose() => _changes.close();
 
   // ---------------------------------------------------------------- index
 
@@ -42,6 +70,7 @@ class FirestoreQuestionRepository implements QuestionRepository {
       return _subjects!;
     } catch (e) {
       debugPrint('Using bundled subjects ($e)');
+      _bundledShown = true;
       return _fallback.getSubjects();
     }
   }
@@ -53,35 +82,61 @@ class FirestoreQuestionRepository implements QuestionRepository {
       return _topics!.where((t) => t.subjectId == subjectId).toList();
     } catch (e) {
       debugPrint('Using bundled topics ($e)');
+      _bundledShown = true;
       return _fallback.getTopics(subjectId);
     }
   }
 
-  Future<void> _loadIndex() async {
-    if (_subjects != null && _topics != null) return;
-
-    final retryAfter = _retryAfter;
-    if (retryAfter != null && DateTime.now().isBefore(retryAfter)) {
-      throw const QuestionDataException('Skipping Firestore after a failure');
-    }
-
+  @override
+  Future<void> refresh() async {
     try {
-      await (_indexLoading ??= _fetchIndex());
+      await _fetchIndex();
+      _retryPackAfter.clear(); // we are online: try downloads again
     } catch (e) {
-      _retryAfter = DateTime.now().add(_retryDelay);
-      rethrow;
-    } finally {
-      _indexLoading = null;
+      debugPrint('Content refresh failed ($e)');
     }
   }
 
-  Future<void> _fetchIndex() async {
-    final snap = await _readDoc(_db.collection('content').doc('index'));
-    final data = snap.data();
+  Future<void> _loadIndex() async {
+    if (_topics != null) return;
+    if (_isBefore(_retryIndexAfter)) {
+      throw const QuestionDataException('Skipping Firestore after a failure');
+    }
+    await (_loading ??= _loadFirstIndex().whenComplete(() => _loading = null));
+  }
+
+  /// Saved copy first, so slow internet never keeps the player waiting.
+  Future<void> _loadFirstIndex() async {
+    try {
+      final saved = await _read(_indexPath, saved: true);
+      if (_topics != null) return; // a refresh was faster, and is newer
+      _useIndex(saved);
+      debugPrint('Content list: saved copy, checking for a newer one');
+      unawaited(refresh());
+      return;
+    } catch (_) {
+      // Nothing usable saved yet: wait for the server.
+    }
+    try {
+      await _fetchIndex();
+    } catch (_) {
+      _retryIndexAfter = DateTime.now().add(_retryDelay);
+      rethrow;
+    }
+  }
+
+  Future<void> _fetchIndex() => _fetching ??= () async {
+    final data = await _read(_indexPath, saved: false).timeout(_serverTimeout);
+    final alreadyShown = _topics != null || _bundledShown;
+    _useIndex(data);
+    debugPrint('Content list: from server');
+    if (alreadyShown && !_changes.isClosed) _changes.add(null);
+  }().whenComplete(() => _fetching = null);
+
+  void _useIndex(Map<String, dynamic>? data) {
     if (data == null) {
       throw const QuestionDataException('content/index is missing');
     }
-
     final subjects = (data['subjects'] as List)
         .map((e) => Subject.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList()
@@ -97,88 +152,65 @@ class FirestoreQuestionRepository implements QuestionRepository {
     _topics = topics;
   }
 
-  /// Server first. If that fails (offline, slow), the copy saved on the phone.
-  Future<DocumentSnapshot<Map<String, dynamic>>> _readDoc(
-    DocumentReference<Map<String, dynamic>> ref,
-  ) async {
-    try {
-      final snap = await ref
-          .get(const GetOptions(source: Source.server))
-          .timeout(_serverTimeout);
-      debugPrint('Firestore ${ref.path}: from server');
-      return snap;
-    } catch (e) {
-      debugPrint('Firestore ${ref.path}: server failed ($e), trying saved copy');
-      final snap = await ref.get(const GetOptions(source: Source.cache));
-      debugPrint('Firestore ${ref.path}: from saved copy');
-      return snap;
-    }
-  }
+  bool _isBefore(DateTime? time) =>
+      time != null && DateTime.now().isBefore(time);
 
   // ------------------------------------------------------------ questions
 
   @override
-  Future<List<Question>> getQuestions(String topicId) async {
-    final inMemory = _questionCache[topicId];
-    if (inMemory != null) return inMemory;
-
+  Future<QuestionPack> getPack(String topicId) async {
     try {
-      return _questionCache[topicId] = await _loadPack(topicId);
+      return await _loadPack(topicId);
     } catch (e) {
       debugPrint('Using bundled questions for $topicId ($e)');
-      return _fallback.getQuestions(topicId);
+      return _fallback.getPack(topicId);
     }
   }
 
-  Future<List<Question>> _loadPack(String topicId) async {
+  Future<QuestionPack> _loadPack(String topicId) async {
     await _loadIndex();
 
     final matches = _topics!.where((t) => t.id == topicId);
     if (matches.isEmpty) {
       throw QuestionDataException('Unknown topic "$topicId"');
     }
-    final topic = matches.first;
-    final ref = _db.collection('packs').doc(topicId);
+    final wanted = matches.first.contentVersion;
 
-    // 1. A saved copy at the current version needs no read at all.
-    final saved = await _readSavedPack(ref, topicId);
-    if (saved != null && saved.version == topic.contentVersion) {
-      debugPrint('Pack $topicId: saved copy v${saved.version} is current');
-      return saved.questions;
+    // 1. A copy we already have needs no download, if it is new enough.
+    //    (Newer than the list is fine: versions only go up.)
+    final have = _packs[topicId] ?? await _readSavedPack(topicId);
+    if (have != null &&
+        (have.version >= wanted || _isBefore(_retryPackAfter[topicId]))) {
+      return _packs[topicId] = have;
     }
 
     // 2. Otherwise download it (1 read).
     try {
-      debugPrint('Pack $topicId: downloading v${topic.contentVersion}');
-      final snap = await ref
-          .get(const GetOptions(source: Source.server))
-          .timeout(_serverTimeout);
-      return _parsePack(snap, topicId).questions;
+      debugPrint('Pack $topicId: downloading v$wanted');
+      final data = await _read(
+        'packs/$topicId',
+        saved: false,
+      ).timeout(_serverTimeout);
+      return _packs[topicId] = _parsePack(data, topicId);
     } catch (e) {
-      // 3. Offline: an older saved copy beats nothing.
-      if (saved != null) {
-        debugPrint('Pack $topicId: download failed ($e), using v${saved.version}');
-        return saved.questions;
-      }
-      rethrow;
+      // 3. Offline: an older copy beats nothing.
+      if (have == null) rethrow;
+      debugPrint('Pack $topicId: download failed ($e), using v${have.version}');
+      _retryPackAfter[topicId] = DateTime.now().add(_retryDelay);
+      return _packs[topicId] = have;
     }
   }
 
   /// The copy saved on the phone, or null if there isn't a usable one.
-  Future<_Pack?> _readSavedPack(
-    DocumentReference<Map<String, dynamic>> ref,
-    String topicId,
-  ) async {
+  Future<QuestionPack?> _readSavedPack(String topicId) async {
     try {
-      final snap = await ref.get(const GetOptions(source: Source.cache));
-      return _parsePack(snap, topicId);
+      return _parsePack(await _read('packs/$topicId', saved: true), topicId);
     } catch (_) {
       return null;
     }
   }
 
-  _Pack _parsePack(DocumentSnapshot<Map<String, dynamic>> snap, String topicId) {
-    final data = snap.data();
+  QuestionPack _parsePack(Map<String, dynamic>? data, String topicId) {
     if (data == null) throw QuestionDataException('Pack "$topicId" not found');
 
     final questions = <Question>[];
@@ -198,6 +230,9 @@ class FirestoreQuestionRepository implements QuestionRepository {
       throw QuestionDataException('Pack "$topicId" has no questions');
     }
 
-    return (version: data['contentVersion'] as int, questions: questions);
+    return QuestionPack(
+      version: data['contentVersion'] as int,
+      questions: questions,
+    );
   }
 }

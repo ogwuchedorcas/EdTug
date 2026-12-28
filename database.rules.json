@@ -6,6 +6,7 @@
     "rooms": {
       "$room": {
         ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && ((data.child('meta/host').val() == auth.uid && !data.child('currentRound').exists()) || (data.child('currentRound').exists() && (data.child('rounds/' + data.child('currentRound').val() + '/endedAt').exists() || now > data.child('rounds/' + data.child('currentRound').val() + '/startAt').val() + data.child('meta/duration').val() + 4000) && ((data.child('seats/p1/uid').val() == auth.uid && data.child('presence/' + data.child('seats/p2/uid').val()).isNumber()) || (data.child('seats/p2/uid').val() == auth.uid && data.child('presence/' + data.child('seats/p1/uid').val()).isNumber()))))",
 
         "meta": {
           ".write": "auth != null && !data.exists() && $room.matches(/^[2-9A-HJKMNP-Z]{6}$/)",
@@ -26,15 +27,15 @@
             ".validate": "newData.hasChildren(['uid', 'name', 'avatar'])",
             "uid": { ".validate": "newData.isString()" },
             "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
-            "avatar": { ".validate": "newData.isString() && newData.val().matches(/^(fox|frog|panda|lion|octopus|owl)$/)" },
+            "avatar": { ".validate": "newData.isString() && newData.val().matches(/^(fox|frog|panda|owl|tiger|octopus|lion|koala)$/)" },
             "$other": { ".validate": false }
           },
           "p2": {
-            ".write": "auth != null && !data.exists() && newData.child('uid').val() == auth.uid && newData.parent().child('p1').exists() && newData.parent().child('p1').child('uid').val() != auth.uid",
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() == auth.uid && newData.parent().child('p1').exists() && newData.parent().child('p1').child('uid').val() != auth.uid || (auth != null && !newData.exists() && data.child('uid').val() == auth.uid && !newData.parent().parent().child('currentRound').exists())",
             ".validate": "newData.hasChildren(['uid', 'name', 'avatar'])",
             "uid": { ".validate": "newData.isString()" },
             "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
-            "avatar": { ".validate": "newData.isString() && newData.val().matches(/^(fox|frog|panda|lion|octopus|owl)$/)" },
+            "avatar": { ".validate": "newData.isString() && newData.val().matches(/^(fox|frog|panda|owl|tiger|octopus|lion|koala)$/)" },
             "$other": { ".validate": false }
           }
         },
@@ -62,7 +63,7 @@
         },
 
        "currentRound": {
-          ".write": "auth != null && root.child('rooms/' + $room + '/meta/host').val() == auth.uid && (!data.exists() || root.child('rooms/' + $room + '/rounds/' + data.val() + '/endedAt').exists() || now > root.child('rooms/' + $room + '/rounds/' + data.val() + '/startAt').val() + root.child('rooms/' + $room + '/meta/duration').val())",
+          ".write": "auth != null && newData.exists() && root.child('rooms/' + $room + '/meta/host').val() == auth.uid && (!data.exists() || root.child('rooms/' + $room + '/rounds/' + data.val() + '/endedAt').exists() || now > root.child('rooms/' + $room + '/rounds/' + data.val() + '/startAt').val() + root.child('rooms/' + $room + '/meta/duration').val())",
           ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9]{4,12}$/) && newData.parent().child('rounds').child(newData.val()).child('startAt').val() == now"
         },
 
@@ -115,6 +116,7 @@
 
     "decks": {
       "$room": {
+        ".write": "auth != null && !newData.exists() && root.child('rooms/' + $room).exists() && !newData.parent().parent().child('rooms').child($room).exists()",
         "$rid": {
           "$uid": {
             ".read": "auth != null && auth.uid == $uid",
@@ -129,6 +131,7 @@
 
     "answers": {
       "$room": {
+        ".write": "auth != null && !newData.exists() && root.child('rooms/' + $room).exists() && !newData.parent().parent().child('rooms').child($room).exists()",
         "$rid": {
           "$uid": {
             ".read": "auth != null && auth.uid == $uid",

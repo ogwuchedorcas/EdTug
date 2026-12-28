@@ -161,6 +161,27 @@ async function withLost(db, uid, lostAgoMs, startOpts) {
   const other = uid === 'alice' ? 'bob' : 'alice';
   await db.ref(`rooms/${CODE}/presence`).set({ [uid]: Date.now() - lostAgoMs, [other]: true });
 }
+// What the app sends to delete a room with everything in it.
+const deleteRoom = (db, o = {}) => db.ref().update({
+  [`rooms/${CODE}`]: null, [`decks/${CODE}`]: null, [`answers/${CODE}`]: null, ...o,
+});
+// A match of 120 s that started agoMs ago, with who is still there.
+async function withOver(db, presence, { agoMs = 125000 } = {}) {
+  await withPick(db, 'alice', 1, 2, { agoMs });
+  await db.ref(`rooms/${CODE}/presence`).set(presence);
+}
+async function withWhistled(db, presence) {
+  await withOver(db, presence, { agoMs: 60000 });
+  await db.ref(`rooms/${CODE}/rounds/${RID}/endedAt`).set(Date.now());
+}
+async function nothingLeft() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    for (const place of ['rooms', 'decks', 'answers']) {
+      const snap = await ctx.database().ref(`${place}/${CODE}`).get();
+      if (snap.exists()) throw new Error(`${place} is still there`);
+    }
+  });
+}
 async function withPickEnded(db) {
   await withPick(db, 'alice', 1, 2);
   await db.ref(`rooms/${CODE}/rounds/${RID}/endedAt`).set(Date.now());
@@ -249,15 +270,41 @@ async function main() {
     assertFails(bob.ref(p2).set(seat('carol', 'Carol', 'lion'))));
   await test('a seat cannot be overwritten', withBoth, () =>
     assertFails(bob.ref(p1).set(seat('bob', 'Bob', 'owl'))));
-  await test('a seat cannot be removed', withBoth, () =>
+  await test('the friend can give back seat 2 before round 1', withBoth, () =>
+    assertSucceeds(bob.ref(p2).remove()));
+  await test('the host cannot empty seat 1 alone (they delete the room)', withBoth, () =>
+    assertFails(alice.ref(p1).remove()));
+  await test('after the friend leaves, someone else can join', withBoth, async () => {
+    await assertSucceeds(bob.ref(p2).remove());
+    await assertSucceeds(carol.ref(p2).set(seat('carol', 'Carol', 'lion')));
+  });
+  await test('after the host leaves, nobody can join', withHost, async () => {
+    await assertSucceeds(deleteRoom(alice));
+    await assertFails(bob.ref(p2).set(seat('bob', 'Bob', 'owl')));
+  });
+  await test('the friend cannot remove the host', withBoth, () =>
+    assertFails(bob.ref(p1).remove()));
+  await test('the host cannot remove the friend', withBoth, () =>
+    assertFails(alice.ref(p2).remove()));
+  await test('a visitor cannot remove a seat', withBoth, () =>
+    assertFails(visitor.ref(p2).remove()));
+  await test('seat 2 cannot be given back once a round started', withStarted, () =>
     assertFails(bob.ref(p2).remove()));
+  await test('seat 1 cannot be given back once a round started', withStarted, () =>
+    assertFails(alice.ref(p1).remove()));
   await test('a 16-character name is accepted', withHost, () =>
     assertSucceeds(bob.ref(p2).set(seat('bob', 'A'.repeat(16), 'owl'))));
   await test('a 17-character name is refused', withHost, () =>
     assertFails(bob.ref(p2).set(seat('bob', 'A'.repeat(17), 'owl'))));
   await test('an empty name is refused', withHost, () =>
     assertFails(bob.ref(p2).set(seat('bob', '', 'owl'))));
-  await test('an avatar outside the six is refused', withHost, () =>
+  for (const a of ['fox', 'frog', 'panda', 'owl', 'tiger', 'octopus', 'lion', 'koala']) {
+    await test(`every avatar in the app is accepted in seat 1: ${a}`, withRoom, () =>
+      assertSucceeds(alice.ref(p1).set(seat('alice', 'Alice', a))));
+    await test(`every avatar in the app is accepted in seat 2: ${a}`, withHost, () =>
+      assertSucceeds(bob.ref(p2).set(seat('bob', 'Bob', a))));
+  }
+  await test('an avatar the app does not have is refused', withHost, () =>
     assertFails(bob.ref(p2).set(seat('bob', 'Bob', 'dragon'))));
   await test('an extra field in a seat is refused', withHost, () =>
     assertFails(bob.ref(p2).set({ ...seat('bob', 'Bob', 'owl'), admin: true })));
@@ -592,6 +639,63 @@ await test('presence false is no longer accepted', withBoth, () =>
   await test('a new round can start once the old one ended early',
     (db) => withNextRoundEnded(db),
     () => assertSucceeds(startRound(alice, RID2)));
+
+  // ---------- deleting rooms ----------
+  const GONE = Date.now() - 1000;
+  await test('before the start the host can delete the room', withDecks, async () => {
+    await assertSucceeds(deleteRoom(alice));
+    await nothingLeft();
+  });
+  await test('the host can delete a room that has no seats yet', withRoom, () =>
+    assertSucceeds(deleteRoom(alice)));
+  await test('before the start the friend cannot delete the room', withDecks, () =>
+    assertFails(deleteRoom(bob)));
+  await test('before the start a stranger cannot delete the room', withDecks, () =>
+    assertFails(deleteRoom(carol)));
+  await test('before the start a visitor cannot delete the room', withDecks, () =>
+    assertFails(deleteRoom(visitor)));
+
+  for (const [me, other, db] of [['alice', 'bob', () => alice], ['bob', 'alice', () => bob]]) {
+    await test(`after the match ${me} can delete once ${other} is gone`,
+      (d) => withOver(d, { [me]: GONE, [other]: GONE }), async () => {
+        await assertSucceeds(deleteRoom(db()));
+        await nothingLeft();
+      });
+    await test(`after the match ${me} cannot delete while ${other} is there`,
+      (d) => withOver(d, { [me]: GONE, [other]: true }), () => assertFails(deleteRoom(db())));
+    await test(`during the match ${me} cannot delete, even if ${other} is gone`,
+      (d) => withOver(d, { [me]: true, [other]: GONE }, { agoMs: 60000 }), () =>
+        assertFails(deleteRoom(db())));
+    await test(`after the whistle ${me} can delete once ${other} is gone`,
+      (d) => withWhistled(d, { [me]: GONE, [other]: GONE }), () => assertSucceeds(deleteRoom(db())));
+    await test(`after the whistle ${me} cannot delete while ${other} is there`,
+      (d) => withWhistled(d, { [me]: GONE, [other]: true }), () => assertFails(deleteRoom(db())));
+  }
+  await test('while late points can still arrive, nobody can delete',
+    (d) => withOver(d, { alice: GONE, bob: GONE }, { agoMs: 121000 }), () =>
+      assertFails(deleteRoom(alice)));
+  await test('after the match a stranger cannot delete the room',
+    (d) => withOver(d, { alice: GONE, bob: GONE }), () => assertFails(deleteRoom(carol)));
+
+  await test('decks cannot be deleted without the room', withDecks, () =>
+    assertFails(alice.ref(`decks/${CODE}`).remove()));
+  await test('answers cannot be deleted without the room',
+    (d) => withOver(d, { alice: GONE, bob: GONE }), () =>
+      assertFails(alice.ref(`answers/${CODE}`).remove()));
+  await test("deleting my room cannot take another room's decks along",
+    async (d) => {
+      await withDecks(d);
+      await d.ref(`rooms/${OTHER}/meta/host`).set('bob');
+      await d.ref(`decks/${OTHER}/r/bob/1`).set('q7');
+    }, () => assertFails(deleteRoom(alice, { [`decks/${OTHER}`]: null })));
+  await test('the host cannot erase that a match was played',
+    (d) => withOver(d, { alice: true, bob: true }), () =>
+      assertFails(alice.ref(`rooms/${CODE}/currentRound`).remove()));
+  await test('a player who reconnects cannot bring a deleted room back',
+    (d) => withOver(d, { alice: GONE, bob: GONE }), async () => {
+      await assertSucceeds(deleteRoom(alice));
+      await assertFails(bob.ref(`rooms/${CODE}/presence/bob`).set(true));
+    });
 
   console.log(`\n${passed} passed, ${failed} failed`);
   await testEnv.cleanup();

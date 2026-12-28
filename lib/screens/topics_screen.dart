@@ -5,6 +5,7 @@ import 'package:edtug/screens/mode_screen.dart';
 import 'package:edtug/theme/app_background.dart';
 import 'package:edtug/theme/subject_style.dart';
 import 'package:edtug/widgets/list_row.dart';
+import 'package:edtug/widgets/load_error.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -59,10 +60,7 @@ class TopicsScreen extends ConsumerWidget {
                               child: CircularProgressIndicator(),
                             ),
                           ),
-                          error: (e, _) => Text(
-                            'Could not load topics: $e',
-                            style: AppText.bodyMuted,
-                          ),
+                          error: (_, _) => const LoadError(what: 'topics'),
                           data: (list) => Column(
                             children: [
                               for (var i = 0; i < list.length; i++) ...[
