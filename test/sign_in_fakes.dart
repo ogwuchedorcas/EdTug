@@ -72,6 +72,7 @@ class FakeAuthService implements AuthService {
   @override
   String? currentUid;
   int timesAsked = 0;
+  bool expired = false; // the account saved on the phone is gone
 
   /// When set, the time between picking an account and Firebase's answer.
   Completer<void>? gate;
@@ -84,12 +85,13 @@ class FakeAuthService implements AuthService {
 
   @override
   Future<GoogleAuthResult> continueWithGoogle({
-    Future<bool> Function()? confirmSwitch,
+    ConfirmSwitch? confirmSwitch,
   }) async {
     await gate?.future;
     if (confirmSwitch != null) {
       timesAsked++;
-      if (!await confirmSwitch()) return GoogleAuthResult.cancelled;
+      if (!await confirmSwitch(expired: expired))
+        return GoogleAuthResult.cancelled;
     }
     currentUid = 'google-uid';
     return GoogleAuthResult.signedInToExisting;

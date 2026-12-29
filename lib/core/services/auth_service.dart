@@ -4,6 +4,11 @@ enum GoogleAuthResult {
   signedInToExisting, // this Google account already had an account; we switched to it
 }
 
+/// Asks the player before another account takes over this phone.
+/// [expired]: the account saved on this phone no longer exists, so we can't
+/// tell yet whether the Google account already has a profile.
+typedef ConfirmSwitch = Future<bool> Function({required bool expired});
+
 abstract class AuthService {
   /// The uid if someone is signed in, otherwise null.
   String? get currentUid;
@@ -15,8 +20,7 @@ abstract class AuthService {
   bool get isAnonymous;
 
   /// Links Google to the current account. If that Google account already
-  /// belongs to another uid, signs in to that account instead.
-  Future<GoogleAuthResult> continueWithGoogle({
-    Future<bool> Function()? confirmSwitch,
-  });
+  /// belongs to another uid, or the current account no longer exists, signs in
+  /// to the Google account instead.
+  Future<GoogleAuthResult> continueWithGoogle({ConfirmSwitch? confirmSwitch});
 }

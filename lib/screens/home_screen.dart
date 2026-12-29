@@ -154,13 +154,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _snack('That notes set is no longer available.');
           return;
         }
-        subject ??= Subject(
-          id: set.subject,
-          name: set.subject,
-          order: 0,
-          iconKey: '',
-          colorHex: '#284265',
-        );
+        subject ??= Subject.forNotes(set.subject, subjects);
         if (!mounted) return;
         _show(
           open,
@@ -328,7 +322,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 child: _growInto(
                                   color: AppColors.playerTwo,
                                   card: (open) =>
-                                      ModeTile.tugsy(onTap: open, flat: true),
+                                      ModeTile.tugsy(
+                                        onTap: open,
+                                        flat: true,
+                                      ),
                                   page: () =>
                                       const SubjectsScreen(mode: MatchMode.ai),
                                 ),

@@ -10,6 +10,7 @@ class ListRow extends StatelessWidget {
   final Widget? leading; // usually a 48 px icon
   final String title;
   final String? caption;
+  final Widget? footer; // under the caption, such as a small link
   final Widget? trailing; // null = chevron
   final VoidCallback? onTap;
   final EdgeInsets padding;
@@ -19,6 +20,7 @@ class ListRow extends StatelessWidget {
     this.leading,
     required this.title,
     this.caption,
+    this.footer,
     this.trailing,
     this.onTap,
     this.padding = const EdgeInsets.fromLTRB(14, 12, 16, 12),
@@ -58,6 +60,7 @@ class ListRow extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(caption!, style: AppText.caption),
                       ],
+                      ?footer,
                     ],
                   ),
                 ),

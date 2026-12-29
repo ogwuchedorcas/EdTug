@@ -5,7 +5,7 @@ import '../theme/app_text.dart';
 import 'tugsy_rive.dart';
 
 /// v3 mode tile ("With a friend" / "vs Tugsy" / "Online"): a coloured block
-/// with a big emoji (or a small animated Tugsy) over a label, dark outline
+/// with a big emoji (or Tugsy's picture) over a label, dark outline
 /// and chunky shadow.
 class ModeTile extends StatelessWidget {
   final String emoji;
@@ -52,11 +52,16 @@ class ModeTile extends StatelessWidget {
     bool flat = false,
   }) => ModeTile(
     emoji: '🐘',
-    // Little Tugsy, as in frames 04 and 05. On the Mode screen he flies
-    // into the vs Tugsy setup (same Hero tag there).
-    icon: const Hero(
+    // Tugsy's picture. On the Mode screen he flies into the vs Tugsy setup
+    // (same Hero tag there), where the animated Tugsy takes over.
+    icon: Hero(
       tag: TugsyRive.heroVs,
-      child: TugsyRive(pose: TugsyPose.home, width: 40, height: 38),
+      child: Image.asset(
+        'assets/images/tugsy_icon.png',
+        width: 40,
+        height: 38,
+        excludeFromSemantics: true, // the label says it
+      ),
     ),
     label: 'vs Tugsy',
     color: AppColors.playerTwo,

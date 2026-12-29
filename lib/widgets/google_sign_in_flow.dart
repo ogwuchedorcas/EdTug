@@ -56,7 +56,10 @@ Future<GoogleAuthResult> _signIn(BuildContext context, WidgetRef ref) async {
 
   final result = await container
       .read(authServiceProvider)
-      .continueWithGoogle(confirmSwitch: () => _confirmSwitch(context, hasProfile));
+      .continueWithGoogle(
+        confirmSwitch: ({required expired}) =>
+            _confirmSwitch(context, hasProfile, expired),
+      );
 
   // The uid may have changed, so everything keyed by it must be retaken.
   container.invalidate(uidProvider);
@@ -82,14 +85,24 @@ Future<GoogleAuthResult> _signIn(BuildContext context, WidgetRef ref) async {
 
 /// The question the auth service asks before replacing this phone's account.
 /// [hasProfile] is false during onboarding, when there is nothing to replace.
-Future<bool> _confirmSwitch(BuildContext context, bool hasProfile) async {
+/// [expired] means the account saved on this phone no longer exists.
+Future<bool> _confirmSwitch(
+  BuildContext context,
+  bool hasProfile,
+  bool expired,
+) async {
+  if (expired && !hasProfile) return true; // nothing here to lose
   if (!context.mounted) return false;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Switch accounts?'),
       content: Text(
-        hasProfile
+        expired
+            ? 'The sign-in saved on this phone has expired. If this Google '
+                  'account already has an EDTug profile, it will replace the '
+                  'profile and progress on this phone. If not, yours are kept.'
+            : hasProfile
             ? 'This Google account already has an EDTug profile. If you '
                   'switch, the profile and progress on this phone will be '
                   'replaced by that one.'

@@ -51,7 +51,15 @@ class AppChip extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                 ],
-                Text(label, style: AppText.label),
+                // A long label (such as a notes name) is cut short, not spilled.
+                Flexible(
+                  child: Text(
+                    label,
+                    style: AppText.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
           ),

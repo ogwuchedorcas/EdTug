@@ -2,6 +2,7 @@ import 'package:edtug/core/models/match_mode.dart';
 import 'package:edtug/core/models/quiz_set.dart';
 import 'package:edtug/providers/content_provider.dart';
 import 'package:edtug/providers/quiz_providers.dart';
+import 'package:edtug/screens/notes_quiz.dart';
 import 'package:edtug/screens/review_screen.dart';
 import 'package:edtug/screens/upload_notes_screen.dart';
 import 'package:edtug/theme/app_background.dart';
@@ -254,6 +255,8 @@ class _MyNotes extends ConsumerWidget {
   }
 }
 
+/// One saved set. Tapping it plays straight away; the answers are only shown
+/// when the player chooses Review.
 class _NoteRow extends ConsumerWidget {
   final QuizSet quizSet;
   final MatchMode? mode;
@@ -261,31 +264,64 @@ class _NoteRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Turn the subject id ("math") into its name and icon.
-    final subject = ref
+    final subjects = ref
         .watch(subjectsProvider)
-        .when(
-          data: (list) {
-            for (final s in list) {
-              if (s.id == quizSet.subject) return s;
-            }
-            return null;
-          },
-          loading: () => null,
-          error: (_, _) => null,
-        );
+        .when(data: (l) => l, loading: () => null, error: (_, _) => null);
+    final subject = Subject.forNotes(quizSet.subject, subjects);
     final n = quizSet.questionCount;
 
+    void open(Widget screen) => Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
+    void review() => open(ReviewScreen(setId: quizSet.id, mode: mode));
+
     return ListRow(
-      leading: SubjectStyle.icon(subject?.iconKey ?? quizSet.subject),
+      leading: SubjectStyle.icon(subject.iconKey),
       title: quizSet.name,
       caption:
-          '${subject?.name ?? quizSet.subject} · $n '
+          '${subject.name} · $n '
           '${n == 1 ? 'question' : 'questions'}',
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ReviewScreen(setId: quizSet.id, mode: mode),
+      footer: _ReviewLink(name: quizSet.name, onTap: review),
+      // The link brings its own space at the bottom.
+      padding: const EdgeInsets.fromLTRB(14, 12, 16, 4),
+      onTap: n == 0
+          ? review // nothing to play
+          : () => open(
+              notesQuizScreen(quizSet, subjects: subjects, mode: mode),
+            ),
+    );
+  }
+}
+
+/// "Review questions", underlined, inside a note's card.
+class _ReviewLink extends StatelessWidget {
+  final String name; // the set's name, for screen readers
+  final VoidCallback onTap;
+  const _ReviewLink({required this.name, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Review questions in $name. Shows the answers.',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        onTap: onTap,
+        child: Padding(
+          // Extra room around the words, so a thumb can hit them.
+          padding: const EdgeInsets.fromLTRB(0, 6, 16, 10),
+          child: Text(
+            'Review questions',
+            style: AppText.label.copyWith(
+              color: AppColors.playerTwo,
+              decoration: TextDecoration.underline,
+              decorationColor: AppColors.playerTwo,
+              decorationThickness: 2,
+            ),
+          ),
         ),
       ),
     );

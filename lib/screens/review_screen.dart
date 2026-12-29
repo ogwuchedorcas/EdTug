@@ -1,9 +1,6 @@
 import 'package:edtug/core/models/match_mode.dart';
-import 'package:edtug/core/models/subject.dart';
-import 'package:edtug/core/models/topic.dart';
 import 'package:edtug/providers/content_provider.dart';
-import 'package:edtug/screens/match_setup_screen.dart';
-import 'package:edtug/screens/mode_screen.dart';
+import 'package:edtug/screens/notes_quiz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,7 +17,8 @@ import '../widgets/app_dialog.dart';
 import '../widgets/secondary_button.dart';
 import '../widgets/sky_header.dart';
 
-/// Frame 18: check an AI-made set before playing it.
+/// Frame 18: check an AI-made set. It opens once after generating; later only
+/// from the Review button in My Notes, because it shows every answer.
 ///
 /// Tapping the bin only MARKS a question as removed (with Undo); nothing is
 /// deleted until "Save & play" or "Save for later". Leaving with the back
@@ -54,7 +52,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       final sure = await showAppConfirm(
         context,
         title: 'Delete this set?',
-        message: 'You removed every question, so the whole set will be '
+        message:
+            'You removed every question, so the whole set will be '
             'deleted. This can\'t be undone.',
         confirmLabel: 'Delete set',
         cancelLabel: 'Go back',
@@ -100,46 +99,19 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     _startQuiz(quizSet, kept);
   }
 
-  /// Plays the set by dressing it up as a Topic the existing screens understand.
   void _startQuiz(QuizSet quizSet, List<Question> questions) {
-    // The set's real Subject, if the subject list is loaded.
     final subjects = ref
         .read(subjectsProvider)
         .when(data: (l) => l, loading: () => null, error: (_, _) => null);
-    Subject? found;
-    for (final s in subjects ?? <Subject>[]) {
-      if (s.id == quizSet.subject) found = s;
-    }
-    final subject =
-        found ??
-        Subject(
-          id: quizSet.subject,
-          name: quizSet.subject,
-          order: 0,
-          iconKey: '',
-          colorHex: '#284265',
-        );
-
-    final topic = Topic(
-      id: quizSet.id,
-      subjectId: quizSet.subject,
-      name: quizSet.name,
-      order: 0,
-      questionCount: questions.length,
-      contentVersion: 1,
-    );
-
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => widget.mode == null
-            ? ModeScreen(subject: subject, topic: topic, questions: questions)
-            : MatchSetupScreen(
-                subject: subject,
-                topic: topic,
-                mode: widget.mode!,
-                questions: questions,
-              ),
+        builder: (_) => notesQuizScreen(
+          quizSet,
+          subjects: subjects,
+          mode: widget.mode,
+          questions: questions,
+        ),
       ),
     );
   }
@@ -221,7 +193,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                   children: [
                     const SkyHeader(
                       title: 'Review questions',
-                      subtitle: 'AI can make mistakes. Keep the good ones — '
+                      subtitle:
+                          'AI can make mistakes. Keep the good ones — '
                           'tap the bin to remove any you don\'t want.',
                     ),
                     Center(

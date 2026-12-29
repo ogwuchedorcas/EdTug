@@ -8,6 +8,7 @@ import 'package:edtug/screens/onboarding_flow.dart';
 import 'package:edtug/screens/player_setup_screen.dart';
 import 'package:edtug/screens/sign_in_screen.dart';
 import 'package:edtug/screens/welcome_screen.dart';
+import 'package:edtug/widgets/google_sign_in_flow.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,5 +131,67 @@ void main() {
       tester.widget<SignInScreen>(find.byType(SignInScreen)).onGoogle,
       isNotNull,
     );
+  });
+
+  testWidgets(
+    'saved account is gone, new player: signs in without a question',
+    (tester) async {
+      await openSignIn(tester);
+      auth.expired = true;
+      cloud.docs['google-uid'] = player('Returning');
+      tester.widget<SignInScreen>(find.byType(SignInScreen)).onGoogle!();
+      await settle(tester);
+      expect(find.text('Switch accounts?'), findsNothing);
+      expect(auth.currentUid, 'google-uid');
+      expect(container.read(profileProvider).value?.nickname, 'Returning');
+    },
+  );
+
+  /// A player who already has a profile, on a screen with a Google button.
+  Future<void> tapGoogleWithProfile(WidgetTester tester) async {
+    await openSignIn(tester);
+    auth.expired = true;
+    await container.read(profileRepositoryProvider).save(player('Mine'));
+    container.invalidate(profileProvider);
+    await container.read(profileProvider.future);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          key: UniqueKey(),
+          home: Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () => continueWithGoogleFlow(context, ref),
+              child: const Text('Google'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Google'));
+    await settle(tester);
+    expect(find.textContaining('has expired'), findsOneWidget);
+  }
+
+  testWidgets(
+    'saved account is gone: my profile moves to a new Google account',
+    (tester) async {
+      await tapGoogleWithProfile(tester);
+      await tester.tap(find.text('Switch'));
+      await settle(tester);
+      expect(container.read(profileProvider).value?.nickname, 'Mine');
+      expect(cloud.docs['google-uid']?.nickname, 'Mine');
+    },
+  );
+
+  testWidgets('saved account is gone, player says no: profile untouched', (
+    tester,
+  ) async {
+    await tapGoogleWithProfile(tester);
+    await tester.tap(find.text('Keep this one'));
+    await settle(tester);
+    expect(auth.currentUid, 'guest');
+    expect(container.read(profileProvider).value?.nickname, 'Mine');
+    expect(cloud.docs, isEmpty);
   });
 }

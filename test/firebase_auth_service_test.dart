@@ -8,16 +8,19 @@ import 'package:flutter_test/flutter_test.dart';
 final _google = GoogleAuthProvider.credential(idToken: 'fake');
 
 class _FakeUser extends Fake implements User {
-  _FakeUser(this.uid, {this.linkError});
+  _FakeUser(this.uid, {this.linkError, this.linkMessage});
 
   @override
   final String uid;
   final String? linkError;
+  final String? linkMessage;
   bool deleted = false;
 
   @override
   Future<UserCredential> linkWithCredential(AuthCredential credential) async {
-    if (linkError != null) throw FirebaseAuthException(code: linkError!);
+    if (linkError != null) {
+      throw FirebaseAuthException(code: linkError!, message: linkMessage);
+    }
     return _FakeUserCredential();
   }
 
@@ -55,10 +58,7 @@ void main() {
 
   test('closing the Google dialog changes nothing', () async {
     final auth = _FakeAuth(_FakeUser('guest'));
-    final result = await _service(
-      auth,
-      closeDialog: true,
-    ).continueWithGoogle();
+    final result = await _service(auth, closeDialog: true).continueWithGoogle();
     expect(result, GoogleAuthResult.cancelled);
     expect(auth.currentUser!.uid, 'guest');
   });
@@ -73,7 +73,7 @@ void main() {
       final auth = _FakeAuth(guest);
       final result = await _service(
         auth,
-      ).continueWithGoogle(confirmSwitch: () async => true);
+      ).continueWithGoogle(confirmSwitch: ({required expired}) async => true);
       expect(result, GoogleAuthResult.signedInToExisting);
       expect(auth.currentUser!.uid, 'google-uid');
       // delete() would really hit the account signed in now.
@@ -84,7 +84,7 @@ void main() {
       final auth = _FakeAuth(guest);
       final result = await _service(
         auth,
-      ).continueWithGoogle(confirmSwitch: () async => false);
+      ).continueWithGoogle(confirmSwitch: ({required expired}) async => false);
       expect(result, GoogleAuthResult.cancelled);
       expect(auth.currentUser!.uid, 'guest');
       expect(guest.deleted, isFalse);
@@ -93,12 +93,73 @@ void main() {
     test('connection drops during the switch: still the guest', () async {
       final auth = _FakeAuth(guest, offline: true);
       await expectLater(
-        _service(auth).continueWithGoogle(confirmSwitch: () async => true),
+        _service(
+          auth,
+        ).continueWithGoogle(confirmSwitch: ({required expired}) async => true),
         throwsA(isA<FirebaseAuthException>()),
       );
       expect(auth.currentUser!.uid, 'guest');
       expect(guest.deleted, isFalse);
     });
+  });
+
+  group('the account saved on this phone no longer exists', () {
+    for (final (code, message) in [
+      ('unknown', 'An internal error has occurred. [ INVALID_REFRESH_TOKEN ]'),
+      ('user-not-found', null),
+      ('user-token-expired', null),
+      ('invalid-user-token', null),
+    ]) {
+      test('$code: signs in with Google instead', () async {
+        final auth = _FakeAuth(
+          _FakeUser('gone', linkError: code, linkMessage: message),
+        );
+        bool? askedAsExpired;
+        final result = await _service(auth).continueWithGoogle(
+          confirmSwitch: ({required expired}) async {
+            askedAsExpired = expired;
+            return true;
+          },
+        );
+        expect(result, GoogleAuthResult.signedInToExisting);
+        expect(auth.currentUser!.uid, 'google-uid');
+        expect(askedAsExpired, isTrue);
+      });
+    }
+
+    test('player says no: nothing changes', () async {
+      final auth = _FakeAuth(_FakeUser('gone', linkError: 'user-not-found'));
+      final result = await _service(
+        auth,
+      ).continueWithGoogle(confirmSwitch: ({required expired}) async => false);
+      expect(result, GoogleAuthResult.cancelled);
+      expect(auth.currentUser!.uid, 'gone');
+    });
+  });
+
+  test('a normal switch is not called expired', () async {
+    final auth = _FakeAuth(
+      _FakeUser('guest', linkError: 'credential-already-in-use'),
+    );
+    bool? askedAsExpired;
+    await _service(auth).continueWithGoogle(
+      confirmSwitch: ({required expired}) async {
+        askedAsExpired = expired;
+        return true;
+      },
+    );
+    expect(askedAsExpired, isFalse);
+  });
+
+  test('an unknown error without that reason is still reported', () async {
+    final auth = _FakeAuth(
+      _FakeUser('guest', linkError: 'unknown', linkMessage: 'Odd'),
+    );
+    await expectLater(
+      _service(auth).continueWithGoogle(),
+      throwsA(isA<FirebaseAuthException>()),
+    );
+    expect(auth.currentUser!.uid, 'guest');
   });
 
   test('trying again when already on Google signs in', () async {

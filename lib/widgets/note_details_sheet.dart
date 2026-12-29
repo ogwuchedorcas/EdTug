@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/models/subject.dart';
 import '../providers/content_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_layout.dart';
@@ -52,13 +53,28 @@ class _NoteDetailsSheetState extends ConsumerState<_NoteDetailsSheet> {
 
   bool get _ready => _subjectId != null && _name.text.trim().isNotEmpty;
 
+  Widget _chips(List<Subject> subjects) => Wrap(
+    spacing: 10,
+    runSpacing: 6,
+    children: [
+      for (final s in [...subjects, Subject.other])
+        AppChip(
+          label: s.name,
+          selected: s.id == _subjectId,
+          onTap: () => setState(() => _subjectId = s.id),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final subjects = ref.watch(subjectsProvider);
 
     return Padding(
       // Lifts the whole sheet above the keyboard when it opens.
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
         child: Column(
@@ -76,20 +92,18 @@ class _NoteDetailsSheetState extends ConsumerState<_NoteDetailsSheet> {
             const SizedBox(height: 10),
             subjects.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, _) =>
-                  const Text('Could not load subjects.', style: AppText.bodyMuted),
-              data: (list) => Wrap(
-                spacing: 10,
-                runSpacing: 6,
+              error: (_, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final s in list)
-                    AppChip(
-                      label: s.name,
-                      selected: s.id == _subjectId,
-                      onTap: () => setState(() => _subjectId = s.id),
-                    ),
+                  const Text(
+                    'Could not load subjects.',
+                    style: AppText.bodyMuted,
+                  ),
+                  const SizedBox(height: 6),
+                  _chips(const []), // "Other" always works
                 ],
               ),
+              data: _chips,
             ),
             const SizedBox(height: 16),
             const Text('Quiz name', style: AppText.label),

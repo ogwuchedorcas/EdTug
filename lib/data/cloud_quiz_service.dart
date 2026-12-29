@@ -10,9 +10,9 @@ import '../core/services/quiz_service.dart';
 import '../debug/emulator_setup.dart';
 import 'quiz_server_client.dart';
 
-/// Where the quiz server lives. Empty until it is live; then paste its address
-/// here, for example 'https://my-project.vercel.app/api/generate-quiz'.
-const _liveQuizServer = '';
+/// Where the quiz server lives (Vercel). If it moves, only this line changes.
+const _liveQuizServer =
+    'https://edtug-functions.vercel.app/api/generate-quiz';
 
 Uri? get _quizServer {
   if (usingEmulators) return emulatorQuizServer;
