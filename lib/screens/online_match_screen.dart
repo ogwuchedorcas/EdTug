@@ -29,7 +29,7 @@ class OnlineMatchScreen extends ConsumerStatefulWidget {
 }
 
 class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
-  final TugGame _game = TugGame();
+  TugGame _game = TugGame(); // a new one for every round
   Timer? _toastTimer;
   String? _toast;
   bool _showResults = false;
@@ -72,6 +72,17 @@ class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
 
     ref.listen<OnlineMatchState>(onlineMatchProvider, (prev, next) {
       if (prev == null) return;
+      if (prev.phase == OnlinePhase.finished &&
+          next.phase == OnlinePhase.playing) {
+        // "Tug again": start this screen afresh.
+        _toastTimer?.cancel();
+        setState(() {
+          _game = TugGame();
+          _toast = null;
+          _showResults = false;
+        });
+        return;
+      }
       if (next.myLead != prev.myLead) _game.setLead(next.myLead);
       if (next.opponentPoints > prev.opponentPoints) {
         _showToast('${next.opponent?.name ?? 'Your friend'} pulls! +1');
@@ -89,7 +100,17 @@ class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
           onHome: _home,
         );
       }
-      return const OnlineResultScreen();
+      final countdown = s.again.countdown;
+      return Stack(
+        children: [
+          const Positioned.fill(child: OnlineResultScreen()),
+          if (countdown != null)
+            CountdownOverlay(
+              value: countdown,
+              hint: 'Get ready to tug again!',
+            ),
+        ],
+      );
     }
     if (s.phase == OnlinePhase.failed) {
       return Scaffold(

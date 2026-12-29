@@ -18,9 +18,24 @@ void main() {
     expect(parseRoom('K7P2QX', {'meta': room()['meta']}), isNull);
   });
 
-  test('a private room is not supported yet -> null', () {
+  test('a room for the host\'s own notes', () {
+    final meta = {
+      'source': 'private', 'keySet': 'K7P2QX', 'name': 'Plants',
+      'subject': 'other', 'count': 6, 'duration': 30000,
+      'host': 'alice', 'createdAt': 1000,
+    };
+    final r = parseRoom('K7P2QX', {...room(), 'meta': meta})!;
+    expect(r.notes, (name: 'Plants', subjectId: 'other', count: 6));
+    expect(parseRoom('K7P2QX', room())!.notes, isNull);
+    for (final part in ['name', 'subject', 'count']) {
+      final broken = {...meta}..remove(part);
+      expect(parseRoom('K7P2QX', {...room(), 'meta': broken}), isNull);
+    }
+  });
+
+  test('a kind of room this app does not know -> null', () {
     final r = room();
-    (r['meta'] as Map)['source'] = 'private';
+    (r['meta'] as Map)['source'] = 'later';
     expect(parseRoom('K7P2QX', r), isNull);
   });
 

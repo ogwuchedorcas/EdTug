@@ -47,6 +47,7 @@ class ResultLayout extends StatelessWidget {
   final List<(String?, List<ResultStat>)> statCards;
   final String? primaryLabel; // e.g. "Tug again"; null = no button
   final VoidCallback? onPrimary;
+  final String? message; // a line under the scores, e.g. about the friend
   final VoidCallback onHome;
   final Widget? note; // e.g. "ended early" line under the scores
   final Widget? hero; // e.g. animated Tugsy above the result tag
@@ -63,6 +64,7 @@ class ResultLayout extends StatelessWidget {
     required this.onHome,
     this.primaryLabel,
     this.onPrimary,
+    this.message,
     this.note,
     this.hero,
   });
@@ -164,6 +166,18 @@ class ResultLayout extends StatelessWidget {
                                 ),
                               ],
                             ),
+                            // Up here, so the buttons below never move.
+                            if (message != null) ...[
+                              const SizedBox(height: 12),
+                              Semantics(
+                                liveRegion: true, // read out when it changes
+                                child: Text(
+                                  message!,
+                                  textAlign: TextAlign.center,
+                                  style: AppText.bodyStrong,
+                                ),
+                              ),
+                            ],
                             if (note != null) ...[
                               const SizedBox(height: 8),
                               note!,

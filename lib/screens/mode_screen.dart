@@ -2,6 +2,7 @@ import 'package:edtug/core/models/match_mode.dart';
 import 'package:edtug/core/models/question.dart';
 import 'package:edtug/core/models/subject.dart';
 import 'package:edtug/core/models/topic.dart';
+import 'package:edtug/core/online/room_notes.dart';
 import 'package:edtug/screens/match_setup_screen.dart';
 import 'package:edtug/screens/online_create_screen.dart';
 import 'package:edtug/theme/app_background.dart';
@@ -27,8 +28,6 @@ class ModeScreen extends StatelessWidget {
     this.questions,
   });
 
-  bool get _isOwnSet => questions != null;
-
   void _setup(BuildContext context, MatchMode mode) => Navigator.push(
     context,
     MaterialPageRoute(
@@ -44,8 +43,15 @@ class ModeScreen extends StatelessWidget {
   void _online(BuildContext context) => Navigator.push(
     context,
     MaterialPageRoute(
-      builder: (_) =>
-          OnlineCreateScreen(initialSubject: subject, initialTopic: topic),
+      builder: (_) => questions == null
+          ? OnlineCreateScreen(initialSubject: subject, initialTopic: topic)
+          : OnlineCreateScreen(
+              initialNotes: RoomNotes(
+                name: topic.name,
+                subjectId: subject.id,
+                questions: questions!,
+              ),
+            ),
     ),
   );
 
@@ -123,15 +129,8 @@ class ModeScreen extends StatelessWidget {
                           ModeTile.tugsy(
                             onTap: () => _setup(context, MatchMode.ai),
                           ),
-                          // Private sets can't be played online yet
-                          // (milestone B), so Online is only offered for
-                          // built-in topics.
-                          if (!_isOwnSet) ...[
-                            const SizedBox(height: 12),
-                            ModeTile.online(
-                              onTap: () => _online(context),
-                            ),
-                          ],
+                          const SizedBox(height: 12),
+                          ModeTile.online(onTap: () => _online(context)),
                         ],
                       ),
                     ),

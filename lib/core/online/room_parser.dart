@@ -24,14 +24,28 @@ OnlineSeat? _seat(Object? raw) {
 }
 
 /// Raw data of rooms/{code} -> OnlineRoom. Null when the room is missing,
-/// not finished being created yet, or not a built-in room (private sets later).
+/// not finished being created yet, or of a kind this app doesn't know.
 OnlineRoom? parseRoom(String code, Object? raw) {
   final root = asStringMap(raw);
   final meta = asStringMap(root?['meta']);
-  if (root == null || meta == null || meta['source'] != 'builtin') return null;
+  if (root == null || meta == null) return null;
 
-  final topic = _str(meta['topic']);
-  final version = _str(meta['version']);
+  RoomNotesInfo? notes;
+  switch (meta['source']) {
+    case 'builtin':
+      break;
+    case 'private':
+      final name = _str(meta['name']);
+      final subject = _str(meta['subject']);
+      final count = _int(meta['count']);
+      if (name == null || subject == null || count == null) return null;
+      notes = (name: name, subjectId: subject, count: count);
+    default:
+      return null;
+  }
+
+  final topic = notes == null ? _str(meta['topic']) : code;
+  final version = notes == null ? _str(meta['version']) : '';
   final duration = _int(meta['duration']);
   final seats = asStringMap(root['seats']);
   final host = _seat(seats?['p1']);
@@ -63,6 +77,13 @@ OnlineRoom? parseRoom(String code, Object? raw) {
     }
   }
 
+  // Rounds that really started; the next one is called again2, again3...
+  final started = rounds.values
+      .where((r) => asStringMap(r)?['startAt'] != null)
+      .length;
+  final againId = 'again${started + 1}';
+  final again = asStringMap(asStringMap(rounds[againId])?['ready']);
+
   final current = _str(root['currentRound']);
   final currentRound = current == null ? null : asStringMap(rounds[current]);
   final pointsRaw = current == null
@@ -73,6 +94,7 @@ OnlineRoom? parseRoom(String code, Object? raw) {
     code: code,
     topicId: topic,
     contentVersion: version,
+    notes: notes,
     durationMs: duration,
     host: host,
     guest: _seat(seats?['p2']),
@@ -82,6 +104,9 @@ OnlineRoom? parseRoom(String code, Object? raw) {
     currentRoundId: current,
     startAtMs: _int(currentRound?['startAt']),
     endedAtMs: _int(currentRound?['endedAt']),
+    againRoundId: againId,
+    againUids: {...?again?.keys},
+    leftUids: {...?asStringMap(root['left'])?.keys},
     points: {
       for (final e in (pointsRaw ?? {}).entries) e.key: _countChildren(e.value),
     },

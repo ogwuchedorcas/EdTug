@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:edtug/core/models/quiz_set.dart';
 import 'package:edtug/core/models/subject.dart';
 import 'package:edtug/core/models/topic.dart';
 import 'package:edtug/core/online/online_match_state.dart';
+import 'package:edtug/core/online/room_notes.dart';
 import 'package:edtug/providers/content_provider.dart';
 import 'package:edtug/providers/online_match_provider.dart';
 import 'package:edtug/providers/profile_providers.dart';
+import 'package:edtug/providers/quiz_providers.dart';
 import 'package:edtug/screens/online_waiting_room.dart';
 import 'package:edtug/theme/app_background.dart';
 import 'package:edtug/theme/app_colors.dart';
@@ -21,14 +24,22 @@ import 'package:edtug/widgets/primary_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-
-/// Frame 31: pick the topic and length, then create the room.
+/// Frame 31: pick the topic (or your own notes) and length, then create the
+/// room.
 class OnlineCreateScreen extends ConsumerStatefulWidget {
   /// Pre-selected when coming from Mode after picking a topic.
   final Subject? initialSubject;
   final Topic? initialTopic;
 
-  const OnlineCreateScreen({super.key, this.initialSubject, this.initialTopic});
+  /// Pre-selected when coming from Mode with a notes set.
+  final RoomNotes? initialNotes;
+
+  const OnlineCreateScreen({
+    super.key,
+    this.initialSubject,
+    this.initialTopic,
+    this.initialNotes,
+  });
 
   @override
   ConsumerState<OnlineCreateScreen> createState() => _OnlineCreateScreenState();
@@ -37,10 +48,15 @@ class OnlineCreateScreen extends ConsumerStatefulWidget {
 class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
   late Subject? _subject = widget.initialSubject; // null = the first subject
   late Topic? _topic = widget.initialTopic; // null = the subject's first topic
+  late RoomNotes? _notes = widget.initialNotes; // set = play these, no topic
   Duration _length = const Duration(minutes: 2);
   bool _busy = false;
+
+  /// Roughly how long one question takes; decides the "come up again" tip.
+  static const _perQuestion = Duration(seconds: 5);
   String? _error;
 
+  /// Creates a room for [_notes], or else for [topic].
   Future<void> _create(Topic topic) async {
     if (_busy) return;
     setState(() {
@@ -53,14 +69,23 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
         .when(data: (p) => p, loading: () => null, error: (_, _) => null);
 
     final notifier = ref.read(onlineMatchProvider.notifier);
+    final name = me?.nickname ?? 'Player';
+    final avatarId = me?.avatarId ?? 'fox';
+    final notes = _notes;
     try {
-      await notifier
-          .hostRoom(
-            name: me?.nickname ?? 'Player',
-            avatarId: me?.avatarId ?? 'fox',
-            topicId: topic.id,
-            duration: _length,
-          )
+      await (notes == null
+              ? notifier.hostRoom(
+                  name: name,
+                  avatarId: avatarId,
+                  topicId: topic.id,
+                  duration: _length,
+                )
+              : notifier.hostNotesRoom(
+                  name: name,
+                  avatarId: avatarId,
+                  notes: notes,
+                  duration: _length,
+                ))
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
       // Give up for real: a late answer must not open a room behind our back.
@@ -93,7 +118,25 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
   }
 
   Future<void> _pickTopic(List<Topic> topics) async {
-    final picked = await showModalBottomSheet<Topic>(
+    final picked = await _pick('Choose a topic', [
+      for (final t in topics) (t, t.name, t.questionCount),
+    ]);
+    if (picked != null && mounted) setState(() => _topic = picked);
+  }
+
+  Future<void> _pickNotes(List<RoomNotes> all) async {
+    final picked = await _pick('Choose your notes', [
+      for (final n in all) (n, n.name, n.questions.length),
+    ]);
+    if (picked != null && mounted) setState(() => _notes = picked);
+  }
+
+  /// A sheet with one row per choice: (what it is, its name, its questions).
+  Future<T?> _pick<T extends Object>(
+    String title,
+    List<(T, String, int)> rows,
+  ) {
+    return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.canvas,
@@ -109,13 +152,13 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
             shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
             children: [
-              const Text('Choose a topic', style: AppText.subheading),
+              Text(title, style: AppText.subheading),
               const SizedBox(height: 12),
-              for (final t in topics) ...[
+              for (final (value, name, count) in rows) ...[
                 ListRow(
-                  title: t.name,
-                  caption: '${t.questionCount} questions',
-                  onTap: () => Navigator.pop(ctx, t),
+                  title: name,
+                  caption: _count(count),
+                  onTap: () => Navigator.pop(ctx, value),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -124,8 +167,9 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
         ),
       ),
     );
-    if (picked != null && mounted) setState(() => _topic = picked);
   }
+
+  static String _count(int n) => n == 1 ? '1 question' : '$n questions';
 
   @override
   Widget build(BuildContext context) {
@@ -152,10 +196,14 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
               data: (topicList) {
                 if (topicList.isEmpty) {
                   return const Center(
-                    child: Text('No topics in this subject.', style: AppText.bodyMuted),
+                    child: Text(
+                      'No topics in this subject.',
+                      style: AppText.bodyMuted,
+                    ),
                   );
                 }
-                final topic = (_topic != null && _topic!.subjectId == subject.id)
+                final topic =
+                    (_topic != null && _topic!.subjectId == subject.id)
                     ? _topic!
                     : topicList.first;
                 return _form(subjectList, subject, topicList, topic);
@@ -167,10 +215,12 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
     );
   }
 
-  static const _header = SkyHeader(
+  Widget get _header => SkyHeader(
     color: AppColors.grass,
     title: 'Create a room',
-    subtitle: 'Both players get questions from this topic.',
+    subtitle: _notes == null
+        ? 'Both players get questions from this topic.'
+        : 'Both players get questions from your notes.',
   );
 
   /// Keeps the header, so there is still a back button.
@@ -179,7 +229,9 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
       children: [
         _header,
         ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: AppLayout.menuMaxWidth(context)),
+          constraints: BoxConstraints(
+            maxWidth: AppLayout.menuMaxWidth(context),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: LoadError(what: what),
@@ -196,6 +248,17 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
     Topic topic,
   ) {
     final maxWidth = AppLayout.menuMaxWidth(context);
+    final notes = _notes;
+    // Empty while loading, for guests, and when they can't be loaded.
+    final myNotes = [
+      for (final set in ref.watch(setsProvider).value ?? const <QuizSet>[])
+        if (set.questions.isNotEmpty)
+          RoomNotes(
+            name: set.name,
+            subjectId: set.subject,
+            questions: set.questions,
+          ),
+    ];
     return Column(
       children: [
         Expanded(
@@ -220,28 +283,45 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
                               for (final s in subjects)
                                 AppChip(
                                   label: s.name,
-                                  selected: s.id == subject.id,
+                                  selected: notes == null && s.id == subject.id,
                                   onTap: () => setState(() {
                                     _subject = s;
                                     _topic = null;
+                                    _notes = null;
                                   }),
+                                ),
+                              if (notes != null || myNotes.isNotEmpty)
+                                AppChip(
+                                  label: 'My Notes',
+                                  selected: notes != null,
+                                  onTap: () =>
+                                      setState(() => _notes ??= myNotes.first),
                                 ),
                             ],
                           ),
                           const SizedBox(height: 16),
-                          const Text('Topic', style: AppText.label),
+                          Text(
+                            notes == null ? 'Topic' : 'Notes',
+                            style: AppText.label,
+                          ),
                           const SizedBox(height: 10),
                           ListRow(
-                            title: topic.name,
+                            title: notes?.name ?? topic.name,
                             caption:
-                                '${topic.questionCount} questions available',
-                            onTap: () => _pickTopic(topics),
-                            trailing: Text(
-                              'Change',
-                              style: AppText.label.copyWith(
-                                color: AppColors.brandPrimary,
-                              ),
-                            ),
+                                '${_count(notes?.questions.length ?? topic.questionCount)} available',
+                            onTap: notes == null
+                                ? () => _pickTopic(topics)
+                                : myNotes.isEmpty
+                                ? null
+                                : () => _pickNotes(myNotes),
+                            trailing: notes != null && myNotes.isEmpty
+                                ? const SizedBox.shrink()
+                                : Text(
+                                    'Change',
+                                    style: AppText.label.copyWith(
+                                      color: AppColors.brandPrimary,
+                                    ),
+                                  ),
                           ),
                           const SizedBox(height: 16),
                           MatchLengthSlider(
@@ -250,6 +330,16 @@ class _OnlineCreateScreenState extends ConsumerState<OnlineCreateScreen> {
                             max: const Duration(minutes: 10),
                             onChanged: (d) => setState(() => _length = d),
                           ),
+                          if (notes != null &&
+                              _length >
+                                  _perQuestion * notes.questions.length) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'With ${_count(notes.questions.length)}, some will '
+                              'come up again. A shorter match fits better.',
+                              style: AppText.caption,
+                            ),
+                          ],
                           if (_error != null) ...[
                             const SizedBox(height: 16),
                             InlineAlert(

@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Online result (frames 27-29 style): me on the left, my friend on the
-/// right. No rematch yet, so the only way out is Back to home.
+/// right. "Tug again" starts another round once both have tapped it.
 class OnlineResultScreen extends ConsumerWidget {
   const OnlineResultScreen({super.key});
 
@@ -87,6 +87,16 @@ class OnlineResultScreen extends ConsumerWidget {
                 style: AppText.caption,
               )
             : null,
+        message: s.againMessage,
+        // Nobody to play with any more: no button.
+        primaryLabel: s.friendLeft
+            ? null
+            : s.again.asked
+            ? 'Waiting for ${opp.name}…'
+            : 'Tug again',
+        onPrimary: s.again.asked
+            ? null
+            : ref.read(onlineMatchProvider.notifier).tugAgain,
         onHome: () => _home(context, ref),
       ),
     );

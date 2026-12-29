@@ -33,7 +33,7 @@ async function main() {
 
   const meta = (await ref(`rooms/${code}/meta`).get()).val();
   if (!meta) throw new Error('room not found. Wrong code, or the script is looking in a different database box than the app (check the Emulator UI).');
-  log(`found the room: topic ${meta.topic}, ${meta.duration / 1000} s`);
+  log(`found the room: ${meta.source === 'private' ? `notes "${meta.name}"` : `topic ${meta.topic}`}, ${meta.duration / 1000} s`);
 
   await ref(`rooms/${code}/seats/p2`).set({ uid: 'bob', name: 'Bob', avatar: 'owl' });
   await ref(`rooms/${code}/presence/bob`).onDisconnect().set(SERVER);
@@ -47,8 +47,17 @@ async function main() {
   }, 'a pending round');
   log(`pending round ${rid}`);
 
-  const file = path.join(__dirname, '..', '..', 'assets', 'content', 'math', 'add_subtract.json');
-  const qs = JSON.parse(fs.readFileSync(file, 'utf8')).questions;
+  // Notes rooms carry their own questions; otherwise use the bundled topic.
+  let qs;
+  if (meta.source === 'private') {
+    const copied = (await ref(`rooms/${code}/questions`).get()).val() || {};
+    qs = Object.entries(copied).map(([id, q]) => ({ id, type: q.type, answers: q.answers, correctIndex: q.correct }));
+    if (qs.length !== meta.count) throw new Error(`expected ${meta.count} questions, found ${qs.length}`);
+    log(`read ${qs.length} questions from the room`);
+  } else {
+    const file = path.join(__dirname, '..', '..', 'assets', 'content', 'math', 'add_subtract.json');
+    qs = JSON.parse(fs.readFileSync(file, 'utf8')).questions;
+  }
   const deckIds = Array.from({ length: 55 }, (_, i) => qs[i % qs.length].id);
   const deck = {};
   deckIds.forEach((id, i) => { deck[i + 1] = id; });

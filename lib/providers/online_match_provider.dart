@@ -13,6 +13,7 @@ import '../core/online/online_ids.dart';
 import '../core/online/online_match_state.dart';
 import '../core/online/online_room.dart';
 import '../core/online/online_round_view.dart';
+import '../core/online/room_notes.dart';
 import '../core/repositories/question_repo.dart';
 import '../data/firebase_online_room_service.dart';
 import '../data/realtime_database.dart';
@@ -47,6 +48,13 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
   bool _startRequested = false; // the host tapped "Start"
   bool _whistleBusy = false;
   bool _healing = false; // repairing a false lost-time in my presence
+
+  // "Tug again": the next round, prepared while the result is on screen.
+  String? _againRid;
+  OnlineDeck? _againDeck;
+  int? _againStartsAtMs; // when the 3-2-1 runs out
+  bool _againStartSent = false;
+
   int _turn = 1;
   int _lastTapMs = 0;
   int _lastTickMs = 0;
@@ -80,10 +88,24 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
     _startRequested = false;
     _whistleBusy = false;
     _healing = false;
+    _clearAgain();
     _turn = 1;
     _lastTapMs = 0;
     _lastTickMs = 0;
     _writes = Future.value();
+  }
+
+  void _clearAgain() {
+    _againRid = null;
+    _againDeck = null;
+    _againStartsAtMs = null;
+    _againStartSent = false;
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _lastTickMs = 0;
+    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
   }
 
   void _fail(String message) {
@@ -113,28 +135,64 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
     required String avatarId,
     required String topicId,
     required Duration duration,
-  }) async {
+  }) => _host((uid, stillWanted) async {
+    final repo = ref.read(questionRepositoryProvider);
+    await repo.refresh(); // so the room gets the newest questions
+    final pack = await repo.getPack(topicId);
+    if (!stillWanted()) return null;
+    final code = await _service.createRoom(
+      host: OnlineSeat(uid: uid, name: name, avatarId: avatarId),
+      topicId: topicId,
+      // The version of the questions we really have, not of the topic list:
+      // it decides which answer keys the server uses.
+      contentVersion: '${pack.version}',
+      duration: duration,
+    );
+    return (code: code, pool: pack.questions);
+  });
+
+  /// Like [hostRoom], but both players get questions from the host's notes.
+  Future<void> hostNotesRoom({
+    required String name,
+    required String avatarId,
+    required RoomNotes notes,
+    required Duration duration,
+  }) => _host((uid, _) async {
+    final playable = notes.playable;
+    if (playable == null) {
+      throw const OnlineFailure(
+        OnlineFailureKind.denied,
+        "These notes can't be played online. Please try another one.",
+      );
+    }
+    final code = await _service.createNotesRoom(
+      host: OnlineSeat(uid: uid, name: name, avatarId: avatarId),
+      notes: playable,
+      duration: duration,
+    );
+    return (code: code, pool: playable.questions);
+  });
+
+  /// Opens a room with [create] and sits down in it. [create] returns null
+  /// when the player gave up before anything was made.
+  Future<void> _host(
+    Future<({String code, List<Question> pool})?> Function(
+      String uid,
+      bool Function() stillWanted,
+    )
+    create,
+  ) async {
     _reset();
     state = _initial;
     final session = _session;
     await _run(() async {
       final uid = await ref.read(uidProvider.future);
-      final repo = ref.read(questionRepositoryProvider);
-      await repo.refresh(); // so the room gets the newest questions
-      final pack = await repo.getPack(topicId);
-      if (session != _session) return;
-      final code = await _service.createRoom(
-        host: OnlineSeat(uid: uid, name: name, avatarId: avatarId),
-        topicId: topicId,
-        // The version of the questions we really have, not of the topic list:
-        // it decides which answer keys the server uses.
-        contentVersion: '${pack.version}',
-        duration: duration,
-      );
-      if (session != _session) return _giveBack(code, isHost: true);
-      _pool = pack.questions;
+      final made = await create(uid, () => session == _session);
+      if (made == null) return;
+      if (session != _session) return _giveBack(made.code, isHost: true);
+      _pool = made.pool;
       _isHost = true;
-      await _enter(code, uid);
+      await _enter(made.code, uid);
     });
   }
 
@@ -192,7 +250,11 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
   Future<void> _giveBack(String code, {required bool isHost}) async {
     debugPrint('online: giving back room $code');
     try {
-      await _service.leaveRoom(code, isHost: isHost, exit: RoomExit.beforeStart);
+      await _service.leaveRoom(
+        code,
+        isHost: isHost,
+        exit: RoomExit.beforeStart,
+      );
     } catch (e) {
       debugPrint('online: could not give back $code: $e');
     }
@@ -220,7 +282,7 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
           _onRoom,
           onError: (Object e) => debugPrint('online: room stream error $e'),
         );
-    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
+    _startTicker();
   }
 
   Future<void> leave() async {
@@ -274,17 +336,21 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
           .whenComplete(() => _healing = false);
     }
 
+    if (_beginAgain(room)) return;
     state = state.copyWith(room: room);
-    unawaited(
-      _run(() => _drive(room)),
-    );
+    _checkAgain();
+    unawaited(_run(() => _drive(room)));
   }
 
   void _onRoomGone() {
     // Before the first snapshot this only means "not loaded yet".
     if (state.room == null) return;
     // The friend left last and tidied up. Keep showing the result.
-    if (state.phase == OnlinePhase.finished) return;
+    if (state.phase == OnlinePhase.finished) {
+      _ticker?.cancel();
+      state = state.copyWith(roomGone: true, again: const TugAgain());
+      return;
+    }
     if (state.phase != OnlinePhase.playing) {
       return _fail('Your friend closed the room.');
     }
@@ -298,6 +364,7 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
   /// The guest needs the same version of the questions as the host. If it
   /// differs, new content may have come out while this app was open.
   Future<List<Question>> _loadGuestPool(OnlineRoom room) async {
+    if (room.notes != null) return _service.loadNotes(room);
     final repo = ref.read(questionRepositoryProvider);
     final wanted = int.tryParse(room.contentVersion) ?? 0;
 
@@ -441,6 +508,133 @@ class OnlineMatchNotifier extends Notifier<OnlineMatchState> {
     }
     state = s;
     _maybeBlowWhistle();
+    _checkAgain();
+  }
+
+  // ---------- tug again ----------
+
+  /// The player taps "Tug again". The next round starts by itself once the
+  /// friend has tapped it too, whoever is first.
+  void tugAgain() {
+    final s = state;
+    final room = s.room;
+    if (s.phase != OnlinePhase.finished ||
+        room == null ||
+        s.again.asked ||
+        s.friendLeft) {
+      return;
+    }
+    final now = _service.serverNowMs;
+    state = s.copyWith(
+      nowMs: now,
+      again: TugAgain(asked: true, askedAtMs: now),
+    );
+    _startTicker();
+    unawaited(_askAgain(room));
+  }
+
+  /// Hands in a new deck for the next round, then says "I'm ready".
+  Future<void> _askAgain(OnlineRoom room) async {
+    final session = _session;
+    final rid = room.againRoundId;
+    try {
+      // An earlier tap may have got through without us hearing back.
+      final mine = await _service.loadDeck(room.code, rid);
+      if (session != _session) return;
+      var deck = OnlineDeck.fromEntries(_pool, mine);
+      if (deck == null) {
+        deck = OnlineDeck.build(_pool, Duration(milliseconds: room.durationMs));
+        await _service.commitDeck(room.code, rid, deck);
+        if (session != _session) return;
+      }
+      _againRid = rid;
+      _againDeck = deck;
+      if (!(state.room?.againUids.contains(state.myUid) ?? false)) {
+        await _service.markReady(room.code, rid);
+      }
+    } catch (e) {
+      debugPrint('online: tug again failed: $e');
+      if (session != _session || state.phase != OnlinePhase.finished) return;
+      _ticker?.cancel();
+      state = state.copyWith(
+        again: const TugAgain(problem: 'That did not work. Please try again.'),
+      );
+    }
+  }
+
+  /// Runs the 3-2-1 while both players want to and are here. The host's phone
+  /// sends the start when it runs out.
+  void _checkAgain() {
+    final s = state;
+    final room = s.room;
+    if (s.phase != OnlinePhase.finished || room == null || !s.again.asked) {
+      return;
+    }
+    final go =
+        s.friendWantsAgain &&
+        room.againUids.contains(s.myUid) &&
+        _againDeck != null &&
+        s.connected &&
+        !s.opponentLost &&
+        !s.friendLeft;
+    if (!go) {
+      _againStartsAtMs = null;
+      if (s.again.countdown != null) _showCountdown(null);
+      return;
+    }
+    final now = _service.serverNowMs;
+    final left = (_againStartsAtMs ??= now + againCountdownMs) - now;
+    _showCountdown(left <= 0 ? 0 : (left / 1000).ceil());
+    if (left > 0 || !s.iAmHost || _againStartSent) return;
+
+    _againStartSent = true;
+    final session = _session;
+    _service.startRound(room.code, _againRid!).catchError((Object e) {
+      debugPrint('online: could not start the next round: $e');
+      if (session != _session) return;
+      _againStartSent = false;
+      _againStartsAtMs = null; // count down once more, then try again
+    });
+  }
+
+  void _showCountdown(int? value) {
+    final again = state.again;
+    if (again.countdown == value) return;
+    state = state.copyWith(
+      again: TugAgain(
+        asked: again.asked,
+        askedAtMs: again.askedAtMs,
+        countdown: value,
+      ),
+    );
+  }
+
+  /// The next round has started: go from the result back into the match.
+  bool _beginAgain(OnlineRoom room) {
+    final rid = _againRid;
+    final deck = _againDeck;
+    if (state.phase != OnlinePhase.finished ||
+        rid == null ||
+        deck == null ||
+        room.currentRoundId != rid ||
+        room.startAtMs == null) {
+      return false;
+    }
+    _myRoundId = rid;
+    _deck = deck;
+    _clearAgain();
+    _turn = 1;
+    _lastTapMs = 0;
+    _whistleBusy = false;
+    state = state.copyWith(
+      phase: OnlinePhase.playing,
+      room: room,
+      question: deck.forTurn(1),
+      nowMs: _service.serverNowMs,
+      again: const TugAgain(),
+    );
+    _startTicker();
+    return true;
   }
 
   /// The opponent's connection has been down long enough: end the match.

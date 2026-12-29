@@ -4,9 +4,11 @@ import 'package:firebase_auth/firebase_auth.dart' show FirebaseException;
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../core/models/question.dart';
 import '../core/online/online_deck.dart';
 import '../core/online/online_ids.dart';
 import '../core/online/online_room.dart';
+import '../core/online/room_notes.dart';
 import '../core/online/room_parser.dart';
 
 /// A game write the server has not answered after this long means "we are
@@ -153,15 +155,86 @@ class FirebaseOnlineRoomService implements OnlineRoomService {
     required String topicId,
     required String contentVersion,
     required Duration duration,
+  }) => _openRoom(
+    host: host,
+    duration: duration,
+    about: (_) => {
+      'source': 'builtin',
+      'topic': topicId,
+      'version': contentVersion,
+      'keySet': 'builtin_${topicId}_$contentVersion',
+    },
+  );
+
+  @override
+  Future<String> createNotesRoom({
+    required OnlineSeat host,
+    required RoomNotes notes,
+    required Duration duration,
+  }) async {
+    final code = await _openRoom(
+      host: host,
+      duration: duration,
+      about: (code) => {
+        'source': 'private',
+        'keySet': code, // the room has its own answer sheet
+        'name': notes.name,
+        'subject': notes.subjectId,
+        'count': notes.questions.length,
+      },
+    );
+    try {
+      // One write: a friend sees all the questions or none.
+      await _guard(
+        () => _db.ref().update({
+          for (final q in notes.questions) ...{
+            'rooms/$code/questions/${q.id}': RoomNotes.questionToRoom(q),
+            'keys/$code/${q.id}': RoomNotes.answerSheetFor(q),
+          },
+        }),
+      );
+    } catch (_) {
+      // Nobody has the code yet, so the half-made room can go.
+      try {
+        await _deleteRoom(code);
+      } catch (e) {
+        debugPrint('online: could not remove half-made room $code: $e');
+      }
+      rethrow;
+    }
+    return code;
+  }
+
+  @override
+  Future<List<Question>> loadNotes(OnlineRoom room) async {
+    final info = room.notes!;
+    final snap = await _guard(
+      () => _db.ref('rooms/${room.code}/questions').get(),
+    );
+    return RoomNotes.questionsFromRoom(
+          snap.value,
+          count: info.count,
+          subjectId: info.subjectId,
+          code: room.code,
+        ) ??
+        (throw const OnlineFailure(
+          OnlineFailureKind.unknown,
+          'We could not read the questions in that room. Ask your friend to '
+          'make a new one.',
+        ));
+  }
+
+  /// Finds a free code, writes what the room is [about], and takes seat 1.
+  Future<String> _openRoom({
+    required OnlineSeat host,
+    required Duration duration,
+    required Map<String, Object?> Function(String code) about,
   }) async {
     for (var attempt = 0; attempt < 5; attempt++) {
       final code = newRoomCode();
       try {
         await _db.ref('rooms/$code/meta').set({
-          'source': 'builtin',
-          'topic': topicId,
-          'version': contentVersion,
-          'keySet': 'builtin_${topicId}_$contentVersion',
+          ...about(code),
           'duration': duration.inMilliseconds,
           'host': host.uid,
           'createdAt': ServerValue.timestamp,
@@ -237,6 +310,16 @@ class FirebaseOnlineRoomService implements OnlineRoomService {
     await _connSub?.cancel();
     _connSub = null;
     final ref = _db.ref('rooms/$code/presence/${_uid()}');
+    if (exit != RoomExit.beforeStart) {
+      // Tells the friend this is not just a lost connection. Only a nicety, so
+      // it is not waited for and may fail.
+      unawaited(
+        _db
+            .ref('rooms/$code/left/${_uid()}')
+            .set(true)
+            .catchError((Object e) => debugPrint('online: left note $e')),
+      );
+    }
     await _guard(() async {
       await ref.onDisconnect().cancel();
       await ref.set(ServerValue.timestamp);
@@ -261,13 +344,15 @@ class FirebaseOnlineRoomService implements OnlineRoomService {
     });
   }
 
-  /// All or nothing: the rules allow the decks and answers to go only together
-  /// with their room.
+  /// All or nothing: the rules allow the decks, answers and a notes room's
+  /// answer sheet to go only together with their room.
   Future<void> _deleteRoom(String code) async {
+    final source = await _db.ref('rooms/$code/meta/source').get();
     await _db.ref().update({
       'rooms/$code': null,
       'decks/$code': null,
       'answers/$code': null,
+      if (source.value == 'private') 'keys/$code': null,
     });
     debugPrint('online: room $code deleted');
   }

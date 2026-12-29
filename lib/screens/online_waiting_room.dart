@@ -1,4 +1,6 @@
+import 'package:edtug/core/models/subject.dart';
 import 'package:edtug/core/online/online_match_state.dart';
+import 'package:edtug/providers/content_provider.dart';
 import 'package:edtug/providers/online_match_provider.dart';
 import 'package:edtug/providers/question_providers.dart';
 import 'package:edtug/screens/online_match_screen.dart';
@@ -187,7 +189,16 @@ class OnlineWaitingScreen extends ConsumerWidget {
     final hostReady = room.readyUids.contains(host.uid);
     final guestReady = guest != null && room.readyUids.contains(guest.uid);
     final iAmHost = s.iAmHost;
-    final info = ref.watch(_topicInfoProvider(room.topicId)).value;
+    final notes = room.notes;
+    final info = notes == null
+        ? ref.watch(_topicInfoProvider(room.topicId)).value
+        : (
+            subject: Subject.forNotes(
+              notes.subjectId,
+              ref.watch(subjectsProvider).value,
+            ).name,
+            topic: notes.name,
+          );
     final chips = [
       if (info != null) info.subject,
       info?.topic ?? room.topicId,

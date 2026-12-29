@@ -10,11 +10,14 @@
 
         "meta": {
           ".write": "auth != null && !data.exists() && $room.matches(/^[2-9A-HJKMNP-Z]{6}$/)",
-          ".validate": "newData.hasChildren(['source', 'keySet', 'duration', 'host', 'createdAt']) && newData.child('createdAt').val() == now && ((newData.child('source').val() == 'builtin' && newData.child('keySet').val() == 'builtin_' + newData.child('topic').val() + '_' + newData.child('version').val()) || (newData.child('source').val() == 'private' && newData.child('keySet').val() == $room && !newData.child('topic').exists() && !newData.child('version').exists()))",
+          ".validate": "newData.hasChildren(['source', 'keySet', 'duration', 'host', 'createdAt']) && newData.child('createdAt').val() == now && ((newData.child('source').val() == 'builtin' && newData.child('keySet').val() == 'builtin_' + newData.child('topic').val() + '_' + newData.child('version').val()) || (newData.child('source').val() == 'private' && newData.child('keySet').val() == $room && !newData.child('topic').exists() && !newData.child('version').exists() && newData.hasChildren(['name', 'subject', 'count'])))",
           "source": { ".validate": "newData.val() == 'builtin' || newData.val() == 'private'" },
           "topic": { ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,40}$/)" },
           "version": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{1,6}$/)" },
           "keySet": { ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,60}$/)" },
+          "name": { ".validate": "newData.parent().child('source').val() == 'private' && newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" },
+          "subject": { ".validate": "newData.parent().child('source').val() == 'private' && newData.isString() && newData.val().matches(/^[a-z0-9_-]{1,40}$/)" },
+          "count": { ".validate": "newData.parent().child('source').val() == 'private' && newData.isNumber() && newData.val() >= 1 && newData.val() <= 60" },
           "duration": { ".validate": "newData.isNumber() && newData.val() >= 30000 && newData.val() <= 600000" },
           "host": { ".validate": "newData.val() == auth.uid" },
           "createdAt": { ".validate": "newData.isNumber()" },
@@ -47,13 +50,25 @@
           }
         },
 
+        "left": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && data.parent().parent().child('currentRound').exists() && (data.parent().parent().child('seats/p1/uid').val() == auth.uid || data.parent().parent().child('seats/p2/uid').val() == auth.uid)",
+            ".validate": "newData.val() == true"
+          }
+        },
+
         "questions": {
           "$q": {
             ".write": "auth != null && !data.exists() && $q.matches(/^[a-zA-Z0-9_-]{1,40}$/) && root.child('rooms/' + $room + '/seats/p1/uid').val() == auth.uid && root.child('rooms/' + $room + '/meta/source').val() == 'private' && !root.child('rooms/' + $room + '/currentRound').exists()",
-            ".validate": "newData.hasChildren(['text', 'type']) && ((newData.child('type').val() == 'mcq' && newData.hasChild('options') && !newData.hasChild('inputMode')) || (newData.child('type').val() == 'typed' && newData.hasChild('inputMode') && !newData.hasChild('options')))",
+            ".validate": "newData.hasChildren(['text', 'type']) && ((newData.child('type').val() == 'mcq' && newData.hasChildren(['options', 'correct']) && !newData.hasChild('inputMode') && !newData.hasChild('answers')) || (newData.child('type').val() == 'typed' && newData.hasChildren(['inputMode', 'answers']) && !newData.hasChild('options') && !newData.hasChild('correct')))",
             "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120" },
             "type": { ".validate": "newData.val() == 'mcq' || newData.val() == 'typed'" },
             "inputMode": { ".validate": "newData.val() == 'number' || newData.val() == 'text'" },
+            "correct": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 == 0" },
+            "answers": {
+              ".validate": "newData.hasChildren(['0'])",
+              "$i": { ".validate": "$i.matches(/^[0-9]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" }
+            },
             "options": {
               ".validate": "newData.hasChildren(['0', '1', '2', '3'])",
               "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" }
@@ -102,6 +117,7 @@
 
     "keys": {
       "$set": {
+        ".write": "auth != null && !newData.exists() && root.child('rooms/' + $set).exists() && !newData.parent().parent().child('rooms').child($set).exists()",
         "$q": {
           ".write": "auth != null && !data.exists() && $q.matches(/^[a-zA-Z0-9_-]{1,40}$/) && root.child('rooms/' + $set + '/seats/p1/uid').val() == auth.uid && root.child('rooms/' + $set + '/meta/source').val() == 'private' && !root.child('rooms/' + $set + '/currentRound').exists()",
           ".validate": "newData.hasChildren() && ((newData.hasChild('choice') && !newData.hasChild('accepted')) || (newData.hasChild('accepted') && !newData.hasChild('choice')))",

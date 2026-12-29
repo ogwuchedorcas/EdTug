@@ -10,3 +10,8 @@ const int hostGoneAfterMs = 120000;
 
 /// A player's own taps are spaced this far apart (the rules need 600 ms).
 const int tapLockMs = minAnswerGapMs + 100;
+
+/// "Tug again": the 3-2-1 before the next round, and how long to wait before
+/// saying that the friend hasn't answered. Neither is in the rules.
+const int againCountdownMs = 3000;
+const int againHintAfterMs = 30000;

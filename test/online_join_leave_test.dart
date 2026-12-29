@@ -7,6 +7,7 @@ import 'package:edtug/core/online/online_constants.dart';
 import 'package:edtug/core/online/online_deck.dart';
 import 'package:edtug/core/online/online_match_state.dart';
 import 'package:edtug/core/online/online_room.dart';
+import 'package:edtug/core/online/room_notes.dart';
 import 'package:edtug/core/repositories/question_repo.dart';
 import 'package:edtug/providers/auth_providers.dart';
 import 'package:edtug/providers/online_match_provider.dart';
@@ -79,6 +80,8 @@ class _Server extends Fake implements OnlineRoomService {
   bool refuseDecks = false;
   final calls = <String>[];
   String? createdVersion;
+  RoomNotes? copied; // the questions in a notes room
+  bool notesDamaged = false;
 
   /// When set, creating / joining waits for it: slow internet.
   Completer<void>? slow;
@@ -93,6 +96,13 @@ class _Server extends Fake implements OnlineRoomService {
           code: _code,
           topicId: 'math_add',
           contentVersion: '1',
+          notes: copied == null
+              ? null
+              : (
+                  name: copied!.name,
+                  subjectId: copied!.subjectId,
+                  count: copied!.questions.length,
+                ),
           durationMs: 30000,
           host: host!,
           guest: guest,
@@ -127,6 +137,23 @@ class _Server extends Fake implements OnlineRoomService {
     createdVersion = contentVersion;
     return _code;
   }
+
+  @override
+  Future<String> createNotesRoom({
+    required OnlineSeat host,
+    required RoomNotes notes,
+    required Duration duration,
+  }) async {
+    await slow?.future;
+    calls.add('create notes');
+    copied = notes;
+    return _code;
+  }
+
+  @override
+  Future<List<Question>> loadNotes(OnlineRoom room) async => notesDamaged
+      ? throw const OnlineFailure(OnlineFailureKind.unknown, 'cannot read')
+      : copied!.questions;
 
   @override
   Future<void> joinRoom(String code, OnlineSeat guest) async {
@@ -264,6 +291,69 @@ void main() {
       await join();
       expect(server.calls, isEmpty);
       expect(now().phase, OnlinePhase.failed);
+    });
+  });
+
+  group('notes rooms', () {
+    RoomNotes notes(List<Question> questions) =>
+        RoomNotes(name: 'Plants', subjectId: 'other', questions: questions);
+    Future<void> hostNotes(RoomNotes notes) => match().hostNotesRoom(
+      name: 'Alice',
+      avatarId: 'fox',
+      notes: notes,
+      duration: const Duration(seconds: 30),
+    );
+    Iterable<String> myDeck() => server.decks[server.me]!.values.toSet();
+
+    test('the host plays the questions that were copied', () async {
+      phoneOf('alice');
+      await hostNotes(notes([_q('n1'), _q('n2'), _q('not/allowed')]));
+      expect(server.calls, ['create notes']);
+      expect(server.copied!.questions.map((q) => q.id), ['n1', 'n2']);
+      server.guest = const OnlineSeat(uid: 'bob', name: 'Bob', avatarId: 'owl');
+      await server.push();
+      expect(myDeck(), {'n1', 'n2'});
+    });
+
+    test('nothing playable: no room is made', () async {
+      phoneOf('alice');
+      await hostNotes(notes([_q('not/allowed')]));
+      expect(server.calls, isEmpty);
+      expect(now().failure, contains("can't be played online"));
+    });
+
+    test('host gave up while copying: the room is given back', () async {
+      phoneOf('alice');
+      final slow = server.slow = Completer<void>();
+      final attempt = hostNotes(notes([_q('n1')]));
+      await pumpEventQueue();
+      await match().leave();
+      slow.complete();
+      await attempt;
+      expect(server.calls, ['create notes', 'leave p1 beforeStart']);
+    });
+
+    test('the friend plays them, whatever topics their phone has', () async {
+      phoneOf('bob');
+      questions.version = 0; // would refuse a built-in room
+      server.copied = notes([_q('n1'), _q('n2')]);
+      await join();
+      expect(server.calls, ['sit']);
+      server.pending = 'rnd1';
+      await server.push();
+      match().readyUp();
+      await pumpEventQueue();
+      expect(myDeck(), {'n1', 'n2'});
+    });
+
+    test('unreadable questions: refused, and no seat is taken', () async {
+      phoneOf('bob');
+      server
+        ..copied = notes([_q('n1')])
+        ..notesDamaged = true;
+      await join();
+      expect(server.calls, isEmpty);
+      expect(now().failure, 'cannot read');
     });
   });
 
