@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:rive/rive.dart' as rive;
 
+import '../theme/app_motion.dart';
+import 'rive_still.dart';
+
 /// Tugsy's poses. Each one is a state machine on the "Tugsy" artboard in
 /// assets/rive/Tugsy.riv; [machine] is its exact name in the Rive editor.
 enum TugsyPose {
@@ -48,13 +51,26 @@ class TugsyRive extends ConsumerStatefulWidget {
     required this.height,
   });
 
-  /// Hero tags: wrap a TugsyRive in Hero(tag: ...) on two screens and he
+  /// Tags: wrap him in TugsyHero(tag: ...) on two screens and he
   /// flies from one to the other during the page change.
   static const heroOnboarding = 'tugsy-onboarding'; // Welcome -> Sign-in
   static const heroVs = 'tugsy-vs'; // vs Tugsy tile -> vs Tugsy setup
 
   @override
   ConsumerState<TugsyRive> createState() => TugsyRiveState();
+}
+
+/// Tugsy flying from one screen to the next, unless "Reduce motion" is on.
+class TugsyHero extends StatelessWidget {
+  final String tag;
+  final Widget child;
+  const TugsyHero({super.key, required this.tag, required this.child});
+
+  @override
+  Widget build(BuildContext context) => HeroMode(
+    enabled: !AppMotion.reduced(context),
+    child: Hero(tag: tag, child: child),
+  );
 }
 
 /// Public so a screen can hold a GlobalKey<TugsyRiveState> and call [fire].
@@ -64,6 +80,7 @@ class TugsyRiveState extends ConsumerState<TugsyRive> {
   // shared and is not freed here.
   rive.RiveWidgetController? _controller;
   bool _failed = false;
+  bool _still = false; // "Reduce motion" is on
 
   // Tugsy's triggers (play, tapTugsy, tapBook, lookReset) live in a Rive
   // "view model" called TugsyHome, not in state machine inputs. Binding it
@@ -90,6 +107,7 @@ class TugsyRiveState extends ConsumerState<TugsyRive> {
       } catch (e) {
         debugPrint('TugsyRive: no view model to bind: $e');
       }
+      if (_still) holdStill(_controller!);
     } catch (e) {
       // e.g. a state machine renamed in Rive but not in TugsyPose.
       debugPrint('TugsyRive: no pose "${widget.pose.machine}": $e');
@@ -103,6 +121,21 @@ class TugsyRiveState extends ConsumerState<TugsyRive> {
     _controller?.dispose();
     _controller = null;
     _failed = false;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = AppMotion.reduced(context);
+    if (still == _still) return;
+    _still = still;
+    final controller = _controller;
+    if (controller == null) return;
+    if (still) {
+      holdStill(controller);
+    } else {
+      controller.active = true;
+    }
   }
 
   @override

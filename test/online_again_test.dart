@@ -9,9 +9,11 @@ import 'package:edtug/core/online/online_match_state.dart';
 import 'package:edtug/core/online/online_room.dart';
 import 'package:edtug/core/online/room_notes.dart';
 import 'package:edtug/core/online/room_parser.dart';
+import 'package:edtug/game/tug_stage.dart';
 import 'package:edtug/providers/auth_providers.dart';
 import 'package:edtug/providers/online_match_provider.dart';
 import 'package:edtug/screens/online_match_screen.dart';
+import 'package:edtug/widgets/stage_glow.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -493,6 +495,12 @@ void main() {
     await settle(againCountdownMs);
     expect(find.text('Back to home'), findsNothing);
     expect(find.text('Leave'), findsOneWidget); // in the match
+    // The background glow sits on the rope.
+    final rope = tester.getCenter(find.byType(TugStage));
+    expect(
+      find.byType(StageGlow),
+      paints..circle(x: rope.dx, y: rope.dy, radius: 400 * 1.5 / 2),
+    );
     expect(find.textContaining(RegExp(r'^Question \d\?$')), findsOneWidget);
 
     await settle(_match + claimGraceMs);

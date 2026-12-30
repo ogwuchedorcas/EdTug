@@ -58,4 +58,10 @@ class LocalProfileRepository implements ProfileRepository {
       _prefs.setString(_ownerKey, uid),
     ]);
   }
+
+  @override
+  Future<void> clear() => Future.wait([
+    for (final key in [_nicknameKey, _avatarKey, _ageKey, _dirtyKey, _ownerKey])
+      _prefs.remove(key),
+  ]);
 }

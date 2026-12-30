@@ -6,16 +6,23 @@ import 'package:edtug/widgets/app_chip.dart';
 import 'package:edtug/widgets/avatar.dart';
 import 'package:edtug/widgets/primary_button.dart';
 import 'package:edtug/widgets/round_back_button.dart';
+import 'package:edtug/widgets/tug_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/models/player_profile.dart';
 import '../providers/profile_providers.dart';
 
-/// Frame 03 Player setup: name, avatar and age group.
+/// Frame 03 Player setup: name, avatar and age group. Also frame 42 Edit
+/// profile, when it is given the profile to change.
 class PlayerSetupScreen extends ConsumerStatefulWidget {
   final bool showBackButton;
-  const PlayerSetupScreen({super.key, this.showBackButton = true});
+  final PlayerProfile? editing; // null = a new player
+  const PlayerSetupScreen({
+    super.key,
+    this.showBackButton = true,
+    this.editing,
+  });
 
   @override
   ConsumerState<PlayerSetupScreen> createState() => _PlayerSetupScreenState();
@@ -33,6 +40,13 @@ class _PlayerSetupScreenState extends ConsumerState<PlayerSetupScreen> {
   @override
   void initState() {
     super.initState();
+    final old = widget.editing;
+    if (old != null) {
+      _name.text = old.nickname;
+      _age = old.ageBracket;
+      final i = AvatarPicker.options.indexWhere((o) => o.id == old.avatarId);
+      if (i >= 0) _avatarIndex = i;
+    }
     _name.addListener(() => setState(() {})); // enables/disables the button
   }
 
@@ -41,6 +55,8 @@ class _PlayerSetupScreenState extends ConsumerState<PlayerSetupScreen> {
     _name.dispose();
     super.dispose();
   }
+
+  bool get _editing => widget.editing != null;
 
   bool get _valid => _name.text.trim().isNotEmpty;
 
@@ -55,6 +71,7 @@ class _PlayerSetupScreenState extends ConsumerState<PlayerSetupScreen> {
             ageBracket: _age,
           ),
         );
+    if (_editing && mounted) Navigator.pop(context);
   }
 
   @override
@@ -87,7 +104,7 @@ class _PlayerSetupScreenState extends ConsumerState<PlayerSetupScreen> {
                         Expanded(child: SingleChildScrollView(child: _form())),
                         const SizedBox(height: 16),
                         PrimaryButton(
-                          label: 'Continue',
+                          label: _editing ? 'Save' : 'Continue',
                           onPressed: _valid ? _save : null,
                           maxWidth: double.infinity,
                         ),
@@ -115,10 +132,15 @@ class _PlayerSetupScreenState extends ConsumerState<PlayerSetupScreen> {
         ] else
           const SizedBox(height: 40),
         // Header
-        const Text('Pick your player', style: AppText.title),
+        Text(
+          _editing ? 'Edit profile' : 'Pick your player',
+          style: AppText.title,
+        ),
         const SizedBox(height: 6),
-        const Text(
-          'This is how friends will see you when you tug.',
+        Text(
+          _editing
+              ? 'Change how friends see you.'
+              : 'This is how friends will see you when you tug.',
           style: AppText.body,
         ),
         const SizedBox(height: 22 + 24),
@@ -163,14 +185,29 @@ class _PlayerSetupScreenState extends ConsumerState<PlayerSetupScreen> {
         const SizedBox(height: 12),
         Center(
           child: ConstrainedBox(
-            // Frame: 325 px wide, so the eight avatars make two rows of four.
-            constraints: const BoxConstraints(maxWidth: 325),
+            // Frame 03: 325 px wide, so the eight avatars make two rows of
+            // four. Frame 42 has more of them, and uses the full width.
+            constraints: BoxConstraints(maxWidth: _editing ? 392 : 325),
             child: AvatarPicker(
+              alignment: _editing ? WrapAlignment.start : WrapAlignment.center,
+              onLockedTap: _editing ? () => showTugPlusSoon(context) : null,
               selectedIndex: _avatarIndex,
               onChanged: (i) => setState(() => _avatarIndex = i),
             ),
           ),
         ),
+        if (_editing) ...[
+          const SizedBox(height: 12),
+          const Row(
+            children: [
+              LockBadge(),
+              SizedBox(width: 8),
+              Flexible(
+                child: Text('These come with Tug+', style: AppText.caption),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 24),
         // Age group
         const Text('Age group', style: AppText.label),

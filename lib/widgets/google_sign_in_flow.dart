@@ -48,6 +48,30 @@ Future<GoogleAuthResult> continueWithGoogleFlow(
   }
 }
 
+/// The flow above for a button on a page that stays open (Profile, Account):
+/// it only has to tell the player how it went.
+Future<void> saveProgressWithGoogle(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  void say(String text) =>
+      messenger.showSnackBar(SnackBar(content: Text(text)));
+  try {
+    switch (await continueWithGoogleFlow(context, ref)) {
+      case GoogleAuthResult.cancelled:
+        break;
+      case GoogleAuthResult.linked:
+        say('Progress saved');
+      case GoogleAuthResult.signedInToExisting:
+        say('Welcome back!');
+    }
+  } on ProfileRestoreException catch (e) {
+    debugPrint('Profile restore failed: $e');
+    say('Signed in. We will load your profile when you are back online.');
+  } catch (e) {
+    debugPrint('Google sign-in failed: $e');
+    say('Could not sign in. Please try again.');
+  }
+}
+
 Future<GoogleAuthResult> _signIn(BuildContext context, WidgetRef ref) async {
   // Grab this now: the screen may be gone by the time Google answers.
   final container = ProviderScope.containerOf(context, listen: false);

@@ -3,6 +3,7 @@ import 'package:edtug/firebase_options.dart';
 import 'package:edtug/providers/auth_providers.dart';
 import 'package:edtug/providers/profile_providers.dart';
 import 'package:edtug/providers/progress_provider.dart';
+import 'package:edtug/providers/settings_provider.dart';
 import 'package:edtug/screens/root_gate.dart';
 import 'package:edtug/theme/app_theme.dart';
 import 'package:edtug/widgets/auth_retry.dart';
@@ -47,6 +48,9 @@ class MyApp extends ConsumerWidget {
     ref.listen<AsyncValue<void>>(progressSyncProvider, (_, next) {
       next.whenOrNull(error: (e, _) => debugPrint('Progress: sync failed: $e'));
     });
+    final reduceMotion = ref.watch(
+      settingsProvider.select((s) => s.reduceMotion),
+    );
     return MaterialApp(
       title: 'EDTug',
       debugShowCheckedModeBanner: false,
@@ -55,6 +59,8 @@ class MyApp extends ConsumerWidget {
         final mq = MediaQuery.of(context);
         return MediaQuery(
           data: mq.copyWith(
+            // The app's own "Reduce motion" switch, on top of the phone's.
+            disableAnimations: mq.disableAnimations || reduceMotion,
             textScaler: mq.textScaler.clamp(
               minScaleFactor: 0.9,
               maxScaleFactor: 1.3,

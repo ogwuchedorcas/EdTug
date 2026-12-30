@@ -19,4 +19,7 @@ abstract class ProfileRepository {
 
   /// The profile on this phone now matches the one in [uid]'s account.
   Future<void> markSynced(String uid);
+
+  /// Removes the profile from this phone (not from the account).
+  Future<void> clear();
 }

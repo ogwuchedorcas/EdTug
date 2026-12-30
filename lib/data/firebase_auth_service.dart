@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../core/services/auth_service.dart';
@@ -8,14 +9,17 @@ class FirebaseAuthService implements AuthService {
   FirebaseAuthService([
     FirebaseAuth? auth,
     Future<AuthCredential?> Function()? askGoogle,
+    Future<void> Function()? leaveGoogle,
   ]) : _auth = auth ?? FirebaseAuth.instance {
     _askGoogle = askGoogle ?? _showGoogleDialog;
+    _leaveGoogle = leaveGoogle ?? _signOutOfGoogle;
   }
 
   final FirebaseAuth _auth;
 
   /// Returns null if the player closed the Google dialog.
   late final Future<AuthCredential?> Function() _askGoogle;
+  late final Future<void> Function() _leaveGoogle;
   bool _googleReady = false;
 
   @override
@@ -23,6 +27,41 @@ class FirebaseAuthService implements AuthService {
 
   @override
   bool get isAnonymous => _auth.currentUser?.isAnonymous ?? false;
+
+  @override
+  String? get email {
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous) return null;
+    // A guest who linked Google may only have it in the provider's details.
+    return user.email ??
+        user.providerData.map((p) => p.email).nonNulls.firstOrNull;
+  }
+
+  @override
+  Future<String?> pass({bool refresh = false}) async {
+    try {
+      return await _auth.currentUser?.getIdToken(refresh);
+    } on FirebaseAuthException catch (e) {
+      if (_accountIsGone(e)) throw const AccountGoneException();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    try {
+      // So the next sign-in asks which Google account to use.
+      await _leaveGoogle();
+    } catch (e) {
+      debugPrint('Google sign-out failed: $e'); // Firebase's is what counts
+    }
+    await _auth.signOut();
+  }
+
+  Future<void> _signOutOfGoogle() async {
+    await _initGoogle();
+    await GoogleSignIn.instance.signOut();
+  }
 
   @override
   Future<String> ensureSignedIn() async {

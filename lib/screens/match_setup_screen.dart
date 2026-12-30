@@ -75,7 +75,9 @@ class _MatchSetupScreenState extends ConsumerState<MatchSetupScreen> {
   /// [listen] is true only from build (ref.watch belongs in build; button
   /// handlers use ref.read).
   (String, int) _me({bool listen = false}) {
-    final async = listen ? ref.watch(profileProvider) : ref.read(profileProvider);
+    final async = listen
+        ? ref.watch(profileProvider)
+        : ref.read(profileProvider);
     final me = async.when(
       data: (p) => p,
       loading: () => null,
@@ -136,9 +138,8 @@ class _MatchSetupScreenState extends ConsumerState<MatchSetupScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _starting = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not start: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not start: $e')));
       return;
     }
 
@@ -246,63 +247,61 @@ class _MatchSetupScreenState extends ConsumerState<MatchSetupScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                  // Both cards hold the same pieces, so
-                                  // they come out the same height.
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: _PlayerCard(
-                                        tag: 'Player 1',
-                                        color: AppColors.playerOne,
-                                        softColor: AppColors.playerOneSoft,
-                                        emoji: AvatarPicker
-                                            .options[myAvatar]
-                                            .emoji,
-                                        name: Text(
-                                          myName,
-                                          textAlign: TextAlign.center,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppText.bodyStrong,
-                                        ),
-                                        onChangeAvatar: () =>
-                                            _pickAvatar(playerOne: true),
+                                // Both cards hold the same pieces, so
+                                // they come out the same height.
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: _PlayerCard(
+                                      tag: 'Player 1',
+                                      color: AppColors.playerOne,
+                                      softColor: AppColors.playerOneSoft,
+                                      emoji:
+                                          AvatarPicker.options[myAvatar].emoji,
+                                      name: Text(
+                                        myName,
+                                        textAlign: TextAlign.center,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppText.bodyStrong,
                                       ),
+                                      onChangeAvatar: () =>
+                                          _pickAvatar(playerOne: true),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: _PlayerCard(
-                                        tag: 'Player 2',
-                                        color: AppColors.playerTwo,
-                                        softColor: AppColors.playerTwoSoft,
-                                        emoji: AvatarPicker
-                                            .options[_p2AvatarIndex]
-                                            .emoji,
-                                        name: TextField(
-                                          controller: _nameController,
-                                          maxLength: 12,
-                                          textAlign: TextAlign.center,
-                                          textCapitalization:
-                                              TextCapitalization.words,
-                                          style: AppText.bodyStrong,
-                                          cursorColor: AppColors.brandPrimary,
-                                          decoration: InputDecoration(
-                                            isCollapsed: true,
-                                            border: InputBorder.none,
-                                            counterText: '',
-                                            hintText: 'Add name',
-                                            hintStyle: AppText.bodyStrong
-                                                .copyWith(
-                                                  color:
-                                                      AppColors.textSecondary,
-                                                ),
-                                          ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _PlayerCard(
+                                      tag: 'Player 2',
+                                      color: AppColors.playerTwo,
+                                      softColor: AppColors.playerTwoSoft,
+                                      emoji: AvatarPicker
+                                          .options[_p2AvatarIndex]
+                                          .emoji,
+                                      name: TextField(
+                                        controller: _nameController,
+                                        maxLength: 12,
+                                        textAlign: TextAlign.center,
+                                        textCapitalization:
+                                            TextCapitalization.words,
+                                        style: AppText.bodyStrong,
+                                        cursorColor: AppColors.brandPrimary,
+                                        decoration: InputDecoration(
+                                          isCollapsed: true,
+                                          border: InputBorder.none,
+                                          counterText: '',
+                                          hintText: 'Add name',
+                                          hintStyle: AppText.bodyStrong
+                                              .copyWith(
+                                                color: AppColors.textSecondary,
+                                              ),
                                         ),
-                                        onChangeAvatar: () =>
-                                            _pickAvatar(playerOne: false),
                                       ),
+                                      onChangeAvatar: () =>
+                                          _pickAvatar(playerOne: false),
                                     ),
-                                  ],
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 20),
                               const Text('Topic', style: AppText.label),
@@ -370,164 +369,164 @@ class _MatchSetupScreenState extends ConsumerState<MatchSetupScreen> {
       body: AppBackground(
         backdrop: AppBackdrop.decor,
         child: SingleChildScrollView(
-        child: Column(
-          children: [
-            // You panel (red)
-            HeaderBand(
-              color: AppColors.playerOne,
-              radius: 0,
-              child: SafeArea(
-                bottom: false,
-                child: centered(
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 56),
-                    child: Column(
-                      children: [
-                        const Align(
-                          alignment: Alignment.centerLeft,
-                          child: RoundBackButton(),
-                        ),
-                        Container(
-                          width: 96,
-                          height: 96,
-                          alignment: Alignment.center,
-                          decoration: const BoxDecoration(
-                            color: AppColors.playerOneSoft,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            AvatarPicker.options[myAvatar].emoji,
-                            style: const TextStyle(fontSize: 48),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '$myName (You)',
-                          style: AppText.headingInverse,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Tugsy panel (sky). The VS badge sits on its top edge,
-            // half over the red panel; it's drawn here so it paints on top.
-            HeaderBand(
-              color: AppColors.sky,
-              radius: 0,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.topCenter,
-                children: [
-                  centered(
+          child: Column(
+            children: [
+              // You panel (red)
+              HeaderBand(
+                color: AppColors.playerOne,
+                radius: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: centered(
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 36, 24, 20),
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 56),
                       child: Column(
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _ArrowButton(
-                                icon: Icons.chevron_left_rounded,
-                                onTap: () => setState(
-                                  () => _profileIndex =
-                                      (_profileIndex - 1 + profiles.length) %
-                                      profiles.length,
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              // Each profile has its own outfit pose; no
-                              // circle behind him in v3 (frame 07).
-                              // Lands here from the Mode screen's vs Tugsy tile.
-                              Hero(
-                                tag: TugsyRive.heroVs,
-                                child: TugsyRive(
-                                  pose: _poseFor(profile),
-                                  width: 136,
-                                  height: 128,
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              _ArrowButton(
-                                icon: Icons.chevron_right_rounded,
-                                onTap: () => setState(
-                                  () => _profileIndex =
-                                      (_profileIndex + 1) % profiles.length,
-                                ),
-                              ),
-                            ],
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: RoundBackButton(),
                           ),
-                          const SizedBox(height: 10),
+                          Container(
+                            width: 96,
+                            height: 96,
+                            alignment: Alignment.center,
+                            decoration: const BoxDecoration(
+                              color: AppColors.playerOneSoft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              AvatarPicker.options[myAvatar].emoji,
+                              style: const TextStyle(fontSize: 48),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           Text(
-                            '${profile.name} Tugsy',
+                            '$myName (You)',
                             style: AppText.headingInverse,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 14),
-                          _Meter(label: 'Speed', value: _speedOf(profile)),
-                          const SizedBox(height: 6),
-                          _Meter(
-                            label: 'Accuracy',
-                            value: _accuracyOf(profile),
-                          ),
-                          const SizedBox(height: 12),
-                          _Dots(count: profiles.length, index: _profileIndex),
                         ],
                       ),
                     ),
                   ),
-                  const Positioned(
-                    top: -_VsBadge.height / 2,
-                    child: _VsBadge(),
-                  ),
-                ],
+                ),
               ),
-            ),
-            // Settings sheet
-            Container(
-              width: double.infinity,
-              decoration: const BoxDecoration(
-                color: AppColors.canvas,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              // Tugsy panel (sky). The VS badge sits on its top edge,
+              // half over the red panel; it's drawn here so it paints on top.
+              HeaderBand(
+                color: AppColors.sky,
+                radius: 0,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.topCenter,
+                  children: [
+                    centered(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 36, 24, 20),
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                _ArrowButton(
+                                  icon: Icons.chevron_left_rounded,
+                                  onTap: () => setState(
+                                    () => _profileIndex =
+                                        (_profileIndex - 1 + profiles.length) %
+                                        profiles.length,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                // Each profile has its own outfit pose; no
+                                // circle behind him in v3 (frame 07).
+                                // Lands here from the Mode screen's vs Tugsy tile.
+                                TugsyHero(
+                                  tag: TugsyRive.heroVs,
+                                  child: TugsyRive(
+                                    pose: _poseFor(profile),
+                                    width: 136,
+                                    height: 128,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                _ArrowButton(
+                                  icon: Icons.chevron_right_rounded,
+                                  onTap: () => setState(
+                                    () => _profileIndex =
+                                        (_profileIndex + 1) % profiles.length,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              '${profile.name} Tugsy',
+                              style: AppText.headingInverse,
+                            ),
+                            const SizedBox(height: 14),
+                            _Meter(label: 'Speed', value: _speedOf(profile)),
+                            const SizedBox(height: 6),
+                            _Meter(
+                              label: 'Accuracy',
+                              value: _accuracyOf(profile),
+                            ),
+                            const SizedBox(height: 12),
+                            _Dots(count: profiles.length, index: _profileIndex),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Positioned(
+                      top: -_VsBadge.height / 2,
+                      child: _VsBadge(),
+                    ),
+                  ],
+                ),
               ),
-              transform: Matrix4.translationValues(0, -20, 0),
-              child: SafeArea(
-                top: false,
-                child: centered(
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Topic', style: AppText.subheading),
-                        const SizedBox(height: 10),
-                        _TopicCard(
-                          name: widget.topic.name,
-                          color: SubjectStyle.colorFor(widget.subject),
-                        ),
-                        const SizedBox(height: 14),
-                        MatchLengthSlider(
-                          title: 'How long?',
-                          titleStyle: AppText.subheading,
-                          value: _length,
-                          onChanged: (d) => setState(() => _length = d),
-                        ),
-                        const SizedBox(height: 20),
-                        _BigStartButton(
-                          busy: _starting,
-                          onTap: _starting ? null : _start,
-                        ),
-                      ],
+              // Settings sheet
+              Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  color: AppColors.canvas,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                transform: Matrix4.translationValues(0, -20, 0),
+                child: SafeArea(
+                  top: false,
+                  child: centered(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Topic', style: AppText.subheading),
+                          const SizedBox(height: 10),
+                          _TopicCard(
+                            name: widget.topic.name,
+                            color: SubjectStyle.colorFor(widget.subject),
+                          ),
+                          const SizedBox(height: 14),
+                          MatchLengthSlider(
+                            title: 'How long?',
+                            titleStyle: AppText.subheading,
+                            value: _length,
+                            onChanged: (d) => setState(() => _length = d),
+                          ),
+                          const SizedBox(height: 20),
+                          _BigStartButton(
+                            busy: _starting,
+                            onTap: _starting ? null : _start,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -597,7 +596,10 @@ class _PlayerCard extends StatelessWidget {
               width: 64,
               height: 64,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: softColor, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: softColor,
+                shape: BoxShape.circle,
+              ),
               child: Text(emoji, style: const TextStyle(fontSize: 32)),
             ),
           ),
@@ -666,10 +668,7 @@ class _Meter extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        SizedBox(
-          width: 70,
-          child: Text(label, style: AppText.labelInverse),
-        ),
+        SizedBox(width: 70, child: Text(label, style: AppText.labelInverse)),
         const SizedBox(width: 10),
         Expanded(
           child: Container(

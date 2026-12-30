@@ -15,6 +15,7 @@ import 'package:edtug/widgets/online_answer_panel.dart';
 import 'package:edtug/widgets/primary_button.dart';
 import 'package:edtug/widgets/rope_meter.dart';
 import 'package:edtug/widgets/secondary_button.dart';
+import 'package:edtug/widgets/stage_glow.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,6 +31,7 @@ class OnlineMatchScreen extends ConsumerStatefulWidget {
 
 class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
   TugGame _game = TugGame(); // a new one for every round
+  final _scene = GlobalKey(); // marks the tug scene, for the glow
   Timer? _toastTimer;
   String? _toast;
   bool _showResults = false;
@@ -105,10 +107,7 @@ class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
         children: [
           const Positioned.fill(child: OnlineResultScreen()),
           if (countdown != null)
-            CountdownOverlay(
-              value: countdown,
-              hint: 'Get ready to tug again!',
-            ),
+            CountdownOverlay(value: countdown, hint: 'Get ready to tug again!'),
         ],
       );
     }
@@ -139,7 +138,9 @@ class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
     }
 
     final opp = s.opponent;
-    final oppAvatar = opp == null ? '🐸' : AvatarPicker.byId(opp.avatarId).emoji;
+    final oppAvatar = opp == null
+        ? '🐸'
+        : AvatarPicker.byId(opp.avatarId).emoji;
 
     return PopScope(
       canPop: false,
@@ -150,7 +151,7 @@ class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
         backgroundColor: AppColors.gameBg,
         body: Stack(
           children: [
-            const Spotlight(size: 620, top: 150, left: -90),
+            StageGlow(centreOn: _scene),
             SafeArea(
               child: Center(
                 child: ConstrainedBox(
@@ -203,7 +204,9 @@ class _OnlineMatchScreenState extends ConsumerState<OnlineMatchScreen> {
                               child: Column(
                                 children: [
                                   // I'm red (left); my friend is blue.
-                                  Expanded(child: TugStage(game: _game)),
+                                  Expanded(
+                                    child: TugStage(key: _scene, game: _game),
+                                  ),
                                   const SizedBox(height: 6),
                                   ConstrainedBox(
                                     constraints: const BoxConstraints(
@@ -341,7 +344,11 @@ class _LostBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.wifi_off_rounded, size: 20, color: AppColors.warning),
+          const Icon(
+            Icons.wifi_off_rounded,
+            size: 20,
+            color: AppColors.warning,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -473,7 +480,11 @@ class _EndedScreen extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(height: 12),
-                Text(title, textAlign: TextAlign.center, style: AppText.heading),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: AppText.heading,
+                ),
                 const SizedBox(height: 8),
                 Text(
                   message,

@@ -71,14 +71,30 @@ class ResultLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Game over always celebrates: the app's own "Reduce motion" switch
+    // doesn't count here, only the phone's accessibility setting.
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        disableAnimations: View.of(context)
+            .platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations,
+      ),
+      child: _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final maxWidth = AppLayout.menuMaxWidth(context);
+    // Marks Tugsy's place, so the sunburst can shine from behind him.
+    final tugsySpot = GlobalObjectKey(context);
 
     return Scaffold(
       body: AppBackground(
         // The Welcome background without its rays; the rays turn slowly
         // underneath instead.
         backdrop: AppBackdrop.celebrate,
-        underlay: const RotatingSunburst(),
+        underlay: RotatingSunburst(centreOn: hero == null ? null : tugsySpot),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -122,6 +138,7 @@ class ResultLayout extends StatelessWidget {
                             if (hero != null) ...[
                               const SizedBox(height: 20),
                               Entrance(
+                                key: tugsySpot,
                                 delay: const Duration(milliseconds: 260),
                                 from: const Offset(0, 0.08),
                                 child: hero!,

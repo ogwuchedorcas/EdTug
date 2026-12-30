@@ -38,3 +38,18 @@ class GoogleButton extends StatelessWidget {
     );
   }
 }
+
+/// Google's "G", to show which kind of account is signed in.
+class GoogleMark extends StatelessWidget {
+  final double size;
+  const GoogleMark({super.key, required this.size});
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/google_g.jpg',
+    width: size,
+    height: size,
+    cacheWidth: 128, // the file is much bigger than we ever show it
+    excludeFromSemantics: true,
+  );
+}

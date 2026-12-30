@@ -54,7 +54,7 @@ class ModeTile extends StatelessWidget {
     emoji: '🐘',
     // Tugsy's picture. On the Mode screen he flies into the vs Tugsy setup
     // (same Hero tag there), where the animated Tugsy takes over.
-    icon: Hero(
+    icon: TugsyHero(
       tag: TugsyRive.heroVs,
       child: Image.asset(
         'assets/images/tugsy_icon.png',
@@ -113,7 +113,10 @@ class ModeTile extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 icon ??
-                    Text(emoji, style: const TextStyle(fontSize: 32, height: 1.2)),
+                    Text(
+                      emoji,
+                      style: const TextStyle(fontSize: 32, height: 1.2),
+                    ),
                 const SizedBox(height: 6),
                 Text(
                   label,

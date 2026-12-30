@@ -26,11 +26,15 @@ class AppNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = AppMotion.reduced(context) ? Duration.zero : AppMotion.fast;
+    final duration = AppMotion.reduced(context)
+        ? Duration.zero
+        : AppMotion.slide;
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.borderSubtle, width: 2)),
+        border: Border(
+          top: BorderSide(color: AppColors.borderSubtle, width: 2),
+        ),
       ),
       child: SafeArea(
         top: false,
@@ -46,7 +50,7 @@ class AppNavBar extends StatelessWidget {
                     // The yellow pill, behind the selected tab.
                     AnimatedPositioned(
                       duration: duration,
-                      curve: AppMotion.enter,
+                      curve: AppMotion.slideCurve, // together with the page
                       left: index * slot + (slot - _pillWidth) / 2,
                       top: 0,
                       bottom: 0,

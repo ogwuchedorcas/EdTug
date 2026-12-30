@@ -66,6 +66,17 @@ class ProgressNotifier extends Notifier<StudyProgress> {
 
   void setGoalTarget(int target) => _save(state.withGoalTarget(target));
 
+  /// Clears this phone's progress. The account keeps its own copy.
+  void forget() {
+    final prefs = ref.read(sharedPreferencesProvider);
+    for (final key in [_key, _dirtyKey, _ownerKey]) {
+      prefs.remove(key);
+    }
+    justCompletedGoal = null;
+    _checkedUid = null;
+    state = const StudyProgress();
+  }
+
   /// Makes the phone and [uid]'s account agree.
   ///
   /// - Progress from another account (or never synced): the account's own

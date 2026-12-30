@@ -36,7 +36,9 @@ class SkyHeader extends StatelessWidget {
             constraints: BoxConstraints(
               maxWidth: AppLayout.menuMaxWidth(context),
             ),
-            child: Padding(
+            // Full width, so a short title still starts at the left edge.
+            child: Container(
+              width: double.infinity,
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

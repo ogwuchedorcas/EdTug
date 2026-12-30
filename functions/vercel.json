@@ -4,6 +4,7 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "functions": {
-    "api/generate-quiz.js": { "maxDuration": 150 }
+    "api/generate-quiz.js": { "maxDuration": 150 },
+    "api/delete-account.js": { "maxDuration": 30 }
   }
 }

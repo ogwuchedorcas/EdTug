@@ -12,39 +12,6 @@ import 'answer_widgets.dart';
 Widget tugsyAvatar() =>
     SvgPicture.asset('assets/images/tugsy.svg', width: 33.6, height: 30.24);
 
-/// A soft lighter circle behind the action (the frames' "Spotlight").
-class Spotlight extends StatelessWidget {
-  final double size;
-  final double top;
-  final double? left; // null = centred
-  const Spotlight({super.key, required this.size, required this.top, this.left});
-
-  @override
-  Widget build(BuildContext context) {
-    final circle = IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [AppColors.gameBgLight, AppColors.gameBg.withAlpha(0)],
-          ),
-        ),
-      ),
-    );
-    if (left != null) {
-      return Positioned(top: top, left: left, child: circle);
-    }
-    return Positioned(
-      top: top,
-      left: 0,
-      right: 0,
-      child: Center(child: circle),
-    );
-  }
-}
-
 /// The translucent pill buttons on the dark match screens ("End tug",
 /// "Leave").
 class GamePillButton extends StatelessWidget {

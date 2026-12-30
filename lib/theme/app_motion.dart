@@ -5,18 +5,25 @@ import 'package:flutter/material.dart';
 class AppMotion {
   AppMotion._();
 
-  static const fast = Duration(milliseconds: 200); // tabs, small pops
+  static const fast = Duration(milliseconds: 200); // small pops, switches
   static const page = Duration(milliseconds: 300); // page changes
+  static const slide = Duration(milliseconds: 400); // tab changes
   static const medium = Duration(milliseconds: 350); // things arriving
   static const countUp = Duration(milliseconds: 700); // result scores
 
   static const enter = Curves.easeOutCubic; // arriving: quick, then gentle
+  static const slideCurve = Curves.fastEaseInToSlowEaseOut; // the iPhone's
   static const pop = Curves.easeOutBack; // a small overshoot, for "pop"
 
-  /// True when the phone's "remove animations" accessibility setting is
-  /// on. Every animation in the app checks this and just appears instead.
+  /// True when animations are turned off, in the phone's settings or with
+  /// the app's own "Reduce motion" switch. Menus then just appear.
+  /// The match and game over ignore the app's switch: they always animate.
   static bool reduced(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// [duration], or no time at all when animations are off.
+  static Duration of(BuildContext context, Duration duration) =>
+      reduced(context) ? Duration.zero : duration;
 
   /// Zoom/fade for every page change, on Android and iPhone alike.
   static PageTransitionsTheme get pageTransitions => PageTransitionsTheme(

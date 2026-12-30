@@ -16,6 +16,7 @@ import 'package:edtug/widgets/app_dialog.dart';
 import 'package:edtug/widgets/orientation_lock.dart';
 import 'package:edtug/widgets/match_widgets.dart';
 import 'package:edtug/widgets/rope_meter.dart';
+import 'package:edtug/widgets/stage_glow.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
@@ -167,20 +168,20 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
     );
 
     final Widget layout = vsAi
-          ? OrientationBuilder(
-              builder: (context, orientation) =>
-                  orientation == Orientation.portrait
-                  ? _PortraitLayout(
-                      match: match,
-                      game: _game,
-                      nameOne: n1,
-                      avatarOne: a1,
-                      toast: _toast,
-                      onEndTug: () => _askEndTug(match),
-                    )
-                  : landscape(),
-            )
-          : landscape();
+        ? OrientationBuilder(
+            builder: (context, orientation) =>
+                orientation == Orientation.portrait
+                ? _PortraitLayout(
+                    match: match,
+                    game: _game,
+                    nameOne: n1,
+                    avatarOne: a1,
+                    toast: _toast,
+                    onEndTug: () => _askEndTug(match),
+                  )
+                : landscape(),
+          )
+        : landscape();
 
     final content = PopScope(
       canPop: false,
@@ -203,9 +204,7 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
           if (match.isCountingDown)
             CountdownOverlay(
               value: match.countdown,
-              hint: vsAi
-                  ? 'Answer fast to out-pull Tugsy!'
-                  : 'Each player gets their own question — answer on your side!',
+              hint: vsAi ? 'Answer fast to out-pull Tugsy!' : 'Each player gets their own question — answer on your side!',
             ),
         ],
       ),
@@ -264,88 +263,96 @@ class _LandscapeLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scene = GlobalObjectKey(context); // marks the tug scene
     return Scaffold(
       backgroundColor: AppColors.gameBg,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // The frame is 956 x 440. Smaller screens shrink the whole stage;
-            // bigger ones scale it up a little and use the extra space.
-            const minStageWidth = 956.0;
-            const minStageHeight = 440.0;
-            const maxStageScale = 1.2;
+      body: Stack(
+        children: [
+          StageGlow(centreOn: scene),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // The frame is 956 x 440. Smaller screens shrink the whole stage;
+                // bigger ones scale it up a little and use the extra space.
+                const minStageWidth = 956.0;
+                const minStageHeight = 440.0;
+                const maxStageScale = 1.2;
 
-            final scale = [
-              constraints.maxHeight / minStageHeight,
-              constraints.maxWidth / minStageWidth,
-              maxStageScale,
-            ].reduce(min);
-            final stageWidth = constraints.maxWidth / scale;
-            final stageHeight = constraints.maxHeight / scale;
+                final scale = [
+                  constraints.maxHeight / minStageHeight,
+                  constraints.maxWidth / minStageWidth,
+                  maxStageScale,
+                ].reduce(min);
+                final stageWidth = constraints.maxWidth / scale;
+                final stageHeight = constraints.maxHeight / scale;
 
-            return MediaQuery.withNoTextScaling(
-              child: SizedBox.expand(
-                child: FittedBox(
-                  child: SizedBox(
-                    width: stageWidth,
-                    height: stageHeight,
-                    child: Stack(
-                      children: [
-                        const Spotlight(size: 560, top: -40),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 290,
-                                child: _PlayerPanel(
-                                  player: Player.one,
-                                  progress: match.playerOne,
-                                  name: nameOne,
-                                  avatar: avatarOne,
-                                  color: AppColors.playerOne,
-                                  softColor: AppColors.playerOneSoft,
-                                ),
+                return MediaQuery.withNoTextScaling(
+                  child: SizedBox.expand(
+                    child: FittedBox(
+                      child: SizedBox(
+                        width: stageWidth,
+                        height: stageHeight,
+                        child: Stack(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _CenterColumn(
-                                  match: match,
-                                  game: game,
-                                  nameOne: nameOne,
-                                  nameTwo: nameTwo,
-                                  toast: toast,
-                                  onEndTug: onEndTug,
-                                ),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 290,
+                                    child: _PlayerPanel(
+                                      player: Player.one,
+                                      progress: match.playerOne,
+                                      name: nameOne,
+                                      avatar: avatarOne,
+                                      color: AppColors.playerOne,
+                                      softColor: AppColors.playerOneSoft,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _CenterColumn(
+                                      sceneKey: scene,
+                                      match: match,
+                                      game: game,
+                                      nameOne: nameOne,
+                                      nameTwo: nameTwo,
+                                      toast: toast,
+                                      onEndTug: onEndTug,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 290,
+                                    child: vsAi
+                                        ? _TugsyPanel(
+                                            score: match.playerTwo.score,
+                                          )
+                                        : _PlayerPanel(
+                                            player: Player.two,
+                                            progress: match.playerTwo,
+                                            name: nameTwo,
+                                            avatar: avatarTwo,
+                                            color: AppColors.playerTwo,
+                                            softColor: AppColors.playerTwoSoft,
+                                          ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 12),
-                              SizedBox(
-                                width: 290,
-                                child: vsAi
-                                    ? _TugsyPanel(score: match.playerTwo.score)
-                                    : _PlayerPanel(
-                                        player: Player.two,
-                                        progress: match.playerTwo,
-                                        name: nameTwo,
-                                        avatar: avatarTwo,
-                                        color: AppColors.playerTwo,
-                                        softColor: AppColors.playerTwoSoft,
-                                      ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            );
-          },
-        ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -359,8 +366,10 @@ class _CenterColumn extends StatelessWidget {
   final String nameTwo;
   final String? toast;
   final VoidCallback onEndTug;
+  final Key sceneKey;
 
   const _CenterColumn({
+    required this.sceneKey,
     required this.match,
     required this.game,
     required this.nameOne,
@@ -381,15 +390,13 @@ class _CenterColumn extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        Text(
-          _leadText(match, nameOne, nameTwo),
-          style: AppText.labelInverse,
-        ),
+        Text(_leadText(match, nameOne, nameTwo), style: AppText.labelInverse),
         const Spacer(),
         // The tug scene, Figma's size (frame 19 is about 300 x 180).
         SizedBox(
           height: 180,
           child: TugStage(
+            key: sceneKey,
             game: game,
             left: _tugPhases(match).$1,
             right: _tugPhases(match).$2,
@@ -429,11 +436,12 @@ class _PortraitLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scene = GlobalObjectKey(context); // marks the tug scene
     return Scaffold(
       backgroundColor: AppColors.gameBg,
       body: Stack(
         children: [
-          const Spotlight(size: 620, top: 150, left: -90),
+          StageGlow(centreOn: scene),
           SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -475,6 +483,7 @@ class _PortraitLayout extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: TugStage(
+                                    key: scene,
                                     game: game,
                                     left: _tugPhases(match).$1,
                                     right: _tugPhases(match).$2,
@@ -837,4 +846,3 @@ class _PlayerPanelState extends ConsumerState<_PlayerPanel> {
     );
   }
 }
-

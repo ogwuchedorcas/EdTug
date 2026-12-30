@@ -25,6 +25,14 @@ class AvatarPicker extends StatelessWidget {
     AvatarOption('🐨', 'koala', AppColors.playerTwoSoft),
   ];
 
+  /// These will come with Tug+. Until then they only show a padlock.
+  static const locked = [
+    AvatarOption('🦄', 'unicorn', AppColors.playerTwoSoft),
+    AvatarOption('🐲', 'dragon', AppColors.successSoft),
+    AvatarOption('🦖', 'dinosaur', AppColors.skySoft),
+    AvatarOption('🐧', 'penguin', AppColors.berrySoft),
+  ];
+
   static AvatarOption byId(String id) =>
       options.firstWhere((o) => o.id == id, orElse: () => options.first);
 
@@ -33,6 +41,10 @@ class AvatarPicker extends StatelessWidget {
   final double size;
   final double spacing;
   final double runSpacing;
+  final WrapAlignment alignment;
+
+  /// Given: the locked avatars are shown too, and tapping one calls this.
+  final VoidCallback? onLockedTap;
 
   const AvatarPicker({
     super.key,
@@ -41,12 +53,14 @@ class AvatarPicker extends StatelessWidget {
     this.size = 64,
     this.spacing = 16,
     this.runSpacing = 16,
+    this.alignment = WrapAlignment.center,
+    this.onLockedTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      alignment: WrapAlignment.center,
+      alignment: alignment,
       spacing: spacing,
       runSpacing: runSpacing,
       children: [
@@ -75,6 +89,38 @@ class AvatarPicker extends StatelessWidget {
               ),
             ),
           ),
+        if (onLockedTap != null)
+          for (final option in locked)
+            Semantics(
+              button: true,
+              label: '${option.id}, comes with Tug+',
+              excludeSemantics: true,
+              onTap: onLockedTap,
+              child: GestureDetector(
+                onTap: onLockedTap,
+                child: SizedBox.square(
+                  dimension: size,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        margin: const EdgeInsets.all(4),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: option.color,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          option.emoji,
+                          style: TextStyle(fontSize: size / 2),
+                        ),
+                      ),
+                      const Positioned(top: -2, right: -2, child: LockBadge()),
+                    ],
+                  ),
+                ),
+              ),
+            ),
       ],
     );
   }
@@ -86,5 +132,28 @@ class AvatarPicker extends StatelessWidget {
       if (o.emoji == emoji) return o.color;
     }
     return AppColors.successSoft;
+  }
+}
+
+/// The small purple padlock on things that come with Tug+.
+class LockBadge extends StatelessWidget {
+  const LockBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        color: AppColors.grape,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.surface, width: 2),
+      ),
+      child: const Icon(
+        Icons.lock_rounded,
+        size: 13,
+        color: AppColors.textInverse,
+      ),
+    );
   }
 }

@@ -37,7 +37,7 @@ class SignInScreen extends StatelessWidget {
                   children: [
                     const SizedBox(height: 24),
                     // Animated Tugsy reading, at its Figma size (frame 02).
-                    const Hero(
+                    const TugsyHero(
                       tag: TugsyRive.heroOnboarding,
                       child: TugsyRive(
                         pose: TugsyPose.reading,

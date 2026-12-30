@@ -11,6 +11,9 @@ const http = require('http');
 const PORT = 3001; // the app's emulator mode uses this too
 
 // Listens on this PC only. The virtual phone reaches it as 10.0.2.2.
-http.createServer(require('./api/generate-quiz')).listen(PORT, '127.0.0.1', () => {
+const makeQuiz = require('./api/generate-quiz');
+const deleteAccount = require('./api/delete-account');
+const door = (req, res) => (req.url === '/api/delete-account' ? deleteAccount : makeQuiz)(req, res);
+http.createServer(door).listen(PORT, '127.0.0.1', () => {
   console.log(`Quiz server (pretend AI) on http://127.0.0.1:${PORT}/api/generate-quiz`);
 });

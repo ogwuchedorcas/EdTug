@@ -276,14 +276,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   Entrance(
                     from: const Offset(0, -0.04),
                     child: _Hero(
-                    line: _tugsyLines[_line],
-                    onBubbleTap: _nextLine,
-                    emoji: avatar.emoji,
-                    avatarColor: avatar.color,
-                    name: me?.nickname ?? 'there',
-                    streak: progress.streakOn(DateTime.now()),
-                    onPlay: widget.onPlay,
-                  ),
+                      line: _tugsyLines[_line],
+                      onBubbleTap: _nextLine,
+                      emoji: avatar.emoji,
+                      avatarColor: avatar.color,
+                      name: me?.nickname ?? 'there',
+                      streak: progress.streakOn(DateTime.now()),
+                      onPlay: widget.onPlay,
+                    ),
                   ),
                   const SizedBox(height: 20),
                   Padding(
@@ -322,10 +322,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 child: _growInto(
                                   color: AppColors.playerTwo,
                                   card: (open) =>
-                                      ModeTile.tugsy(
-                                        onTap: open,
-                                        flat: true,
-                                      ),
+                                      ModeTile.tugsy(onTap: open, flat: true),
                                   page: () =>
                                       const SubjectsScreen(mode: MatchMode.ai),
                                 ),
@@ -375,9 +372,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           Entrance(
                             delay: const Duration(milliseconds: 440),
                             child: _SaveProgressCard(
-                              onTap: () => _push(
-                                SignInScreen(onGoogle: _google),
-                              ),
+                              onTap: () =>
+                                  _push(SignInScreen(onGoogle: _google)),
                             ),
                           ),
                         ],
@@ -457,26 +453,26 @@ class _Hero extends StatelessWidget {
               GestureDetector(
                 onTap: onBubbleTap,
                 child: Container(
-                width: 260,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppColors.borderStrong, width: 3),
-                  boxShadow: AppShadows.chunky,
-                ),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Text(
-                    line,
-                    key: ValueKey(line),
-                    style: AppText.bodyStrong,
+                  width: 260,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppColors.borderStrong, width: 3),
+                    boxShadow: AppShadows.chunky,
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: AppMotion.of(context, AppMotion.fast),
+                    child: Text(
+                      line,
+                      key: ValueKey(line),
+                      style: AppText.bodyStrong,
+                    ),
                   ),
                 ),
-              ),
               ),
               const SizedBox(height: 12),
               // Animated Tugsy, "Home" pose, at its Figma size (frame 04).
@@ -598,10 +594,7 @@ class _StatPill extends StatelessWidget {
         children: [
           Text(emoji, style: const TextStyle(fontSize: 14)),
           const SizedBox(width: 6),
-          Text(
-            value,
-            style: AppText.label.copyWith(color: AppColors.warning),
-          ),
+          Text(value, style: AppText.label.copyWith(color: AppColors.warning)),
         ],
       ),
     );
@@ -644,9 +637,7 @@ class _GoalCard extends StatelessWidget {
                 ),
                 Text(
                   '${progress.goalDone} / ${progress.goalTarget} matches',
-                  style: AppText.label.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+                  style: AppText.label.copyWith(color: AppColors.textSecondary),
                 ),
               ],
             ),
@@ -664,7 +655,10 @@ class _GoalCard extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(end: fraction),
-                    duration: const Duration(milliseconds: 600),
+                    duration: AppMotion.of(
+                      context,
+                      const Duration(milliseconds: 600),
+                    ),
                     curve: Curves.easeOutCubic,
                     builder: (context, value, _) => FractionallySizedBox(
                       widthFactor: value,

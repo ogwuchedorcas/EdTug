@@ -10,7 +10,8 @@ const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { createQuizMaker, DEFAULT_LIMITS } = require('./make_quiz');
-const { createHandler } = require('./http_handler');
+const { createAccountDeleter } = require('./delete_account');
+const { createHandler, createDeleteHandler } = require('./http_handler');
 
 const PROJECT_ID = 'edtug-f46f0';
 
@@ -44,8 +45,12 @@ function dailyLimit(env) {
   return wanted;
 }
 
-function createServer(env = process.env) {
+function connect(env) {
   if (getApps().length === 0) initializeApp(firebaseOptions(env));
+}
+
+function createServer(env = process.env) {
+  connect(env);
   return createHandler(createQuizMaker({
     db: getFirestore(),
     verifyPass: (token) => getAuth().verifyIdToken(token),
@@ -54,4 +59,13 @@ function createServer(env = process.env) {
   }));
 }
 
-module.exports = { createServer };
+function createAccountServer(env = process.env) {
+  connect(env);
+  return createDeleteHandler(createAccountDeleter({
+    db: getFirestore(),
+    verifyPass: (token) => getAuth().verifyIdToken(token),
+    deleteUser: (uid) => getAuth().deleteUser(uid),
+  }));
+}
+
+module.exports = { createServer, createAccountServer };

@@ -11,8 +11,9 @@ const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { createQuizMaker } = require('../lib/make_quiz');
-const { createHandler } = require('../lib/http_handler');
-const { createServer } = require('../lib/setup');
+const { createHandler, createDeleteHandler } = require('../lib/http_handler');
+const { createServer, createAccountServer } = require('../lib/setup');
+const { createAccountDeleter } = require('../lib/delete_account');
 const fake = require('../lib/fake_ai');
 
 initializeApp({ projectId: 'edtug-f46f0' });
@@ -251,6 +252,48 @@ async function main() {
     console.error = original;
     check('failures are logged, without notes or passes',
       logs.length >= 2 && !/Photosynthesis|secret-pass/.test(logs.join('\n')), logs);
+  }
+
+  console.log('\n-- Deleting an account');
+  {
+    const quiz = await serve();
+    const door = await listen(createAccountServer());
+    const [gone, other] = [await newPlayer(), await newPlayer()];
+    for (const p of [gone, other]) {
+      await db.doc(`users/${p.uid}`).set({ nickname: 'Sam' });
+      await db.doc(`users/${p.uid}/progress/study`).set({ streak: 3 });
+      await quiz.send(p);
+    }
+    const left = async (p) => (await Promise.all([
+      db.doc(`users/${p.uid}`).get(),
+      ...['progress', 'sets', 'usage'].map((c) => db.collection(`users/${p.uid}/${c}`).get()),
+    ])).filter((s) => s.exists ?? !s.empty).length;
+    const signIn = (p) => getAuth().getUser(p.uid).then(() => true, () => false);
+
+    check('nobody is deleted without a pass', (await door.send(null)).status === 401);
+    check('nor with a made-up pass', (await door.send({ token: 'nonsense' })).status === 401);
+    check('nor by just opening the address', (await door.send(gone, { method: 'GET' })).status === 405);
+    check('everything is still there', await left(gone) === 4 && await signIn(gone));
+
+    check('a player can delete themselves', (await door.send(gone)).status === 200);
+    check('all their data is gone', await left(gone) === 0);
+    check('their sign-in is gone', !(await signIn(gone)));
+    check('the other player kept everything', await left(other) === 4 && await signIn(other));
+    check('trying again is not an error', (await door.send(gone)).status === 200);
+
+    let broken = true;
+    const shaky = await listen(createDeleteHandler(createAccountDeleter({
+      db,
+      verifyPass: (t) => getAuth().verifyIdToken(t),
+      deleteUser: async (uid) => {
+        if (broken) throw new Error('down');
+        return getAuth().deleteUser(uid);
+      },
+    })));
+    check('a failure half-way is reported', (await shaky.send(other)).status === 500);
+    broken = false;
+    check('and a second try finishes the job',
+      (await shaky.send(other)).status === 200 && !(await signIn(other)));
   }
 
   servers.forEach((s) => { s.closeAllConnections(); s.close(); });

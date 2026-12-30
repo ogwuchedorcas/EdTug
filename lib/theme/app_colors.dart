@@ -11,9 +11,12 @@ class AppColors {
   static const canvasAlt = Color(0xFFEADBCB); // bg/canvas-alt
   static const surface = Color(0xFFFFFFFF); // surface/default: cards
   static const surfaceSubtle = Color(0xFFFBF4EC); // surface/subtle
-  static const surfaceInverse = Color(0xFF1E2A44); // surface/inverse: dark pills
+  static const surfaceInverse = Color(
+    0xFF1E2A44,
+  ); // surface/inverse: dark pills
   static const gameBg = Color(0xFF22345A); // game/bg: match background
   static const gameBgLight = Color(0xFF2E4573); // game/bg-light
+  static const stageGlow = Color(0x12FFFFFF); // each ring of the match's glow
 
   // Text
   static const textPrimary = Color(0xFF1E2A44); // text/primary
@@ -48,8 +51,11 @@ class AppColors {
   static const sun = Color(0xFFFFC93C); // fun/sun
   static const sunSoft = Color(0xFFFFF2C6); // fun/sun-soft
   static const berry = Color(0xFFFF5C8A); // fun/berry
+  static const berrySoft = Color(0xFFFFE0EA); // fun/berry-soft
   static const sky = Color(0xFF4FB8F5); // fun/sky
+  static const skySoft = Color(0xFFDDF2FF); // fun/sky-soft
   static const grass = Color(0xFF4CBF3F); // fun/grass
+  static const grassSoft = Color(0xFFDDF5D6); // fun/grass-soft
   static const grape = Color(0xFF8B5CF6); // fun/grape
   static const grapeSoft = Color(0xFFEEE6FF); // fun/grape-soft
 

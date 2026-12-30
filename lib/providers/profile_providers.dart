@@ -30,6 +30,12 @@ class ProfileNotifier extends AsyncNotifier<PlayerProfile?> {
     state = AsyncData(profile);
   }
 
+  /// Clears this phone's profile, which brings back the Welcome screen.
+  Future<void> forget() async {
+    await ref.read(profileRepositoryProvider).clear();
+    state = const AsyncData(null);
+  }
+
   /// Makes the phone and [uid]'s account agree.
   ///
   /// If the phone's profile belongs to a different account (or was never

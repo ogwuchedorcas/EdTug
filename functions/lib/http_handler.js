@@ -46,24 +46,15 @@ function reply(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function createHandler(makeQuiz) {
+// What every door shares: POST only, and errors the app can read.
+function postOnly(work) {
   return async function handler(req, res) {
     try {
       if (req.method !== 'POST') {
         res.setHeader('Allow', 'POST');
         return reply(res, 405, { error: { code: 'bad-request', message: 'Use POST.' } });
       }
-      if (!(req.headers['content-type'] ?? '').startsWith('application/octet-stream')) {
-        throw new QuizError('bad-request', 'Please update the app and try again.');
-      }
-      const [, token] = /^Bearer (.+)$/.exec(req.headers.authorization ?? '') ?? [];
-      const result = await makeQuiz({
-        token,
-        subject: headerText(req, 'x-quiz-subject'),
-        setName: headerText(req, 'x-quiz-name'),
-        fileBytes: await readBody(req),
-      });
-      return reply(res, 200, result);
+      return reply(res, 200, await work(req));
     } catch (e) {
       if (!(e instanceof QuizError)) console.error('http_handler failed:', e.code ?? e.name);
       const known = e instanceof QuizError
@@ -73,4 +64,27 @@ function createHandler(makeQuiz) {
   };
 }
 
-module.exports = { createHandler };
+function signInPass(req) {
+  return /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+}
+
+function createHandler(makeQuiz) {
+  return postOnly(async (req) => {
+    if (!(req.headers['content-type'] ?? '').startsWith('application/octet-stream')) {
+      throw new QuizError('bad-request', 'Please update the app and try again.');
+    }
+    return makeQuiz({
+      token: signInPass(req),
+      subject: headerText(req, 'x-quiz-subject'),
+      setName: headerText(req, 'x-quiz-name'),
+      fileBytes: await readBody(req),
+    });
+  });
+}
+
+// "Delete my account": the sign-in pass is all it needs, so there is no body.
+function createDeleteHandler(deleteAccount) {
+  return postOnly((req) => deleteAccount({ token: signInPass(req) }));
+}
+
+module.exports = { createHandler, createDeleteHandler };

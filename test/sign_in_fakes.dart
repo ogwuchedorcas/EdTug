@@ -81,7 +81,22 @@ class FakeAuthService implements AuthService {
   bool get isAnonymous => currentUid != 'google-uid';
 
   @override
-  Future<String> ensureSignedIn() async => currentUid!;
+  String? get email => isAnonymous ? null : 'sam@example.com';
+
+  /// Set when the account was deleted: a fresh pass can't be had any more.
+  bool gone = false;
+
+  @override
+  Future<String?> pass({bool refresh = false}) async {
+    if (gone && refresh) throw const AccountGoneException();
+    return refresh ? 'new-pass' : 'old-pass';
+  }
+
+  @override
+  Future<void> signOut() async => currentUid = null;
+
+  @override
+  Future<String> ensureSignedIn() async => currentUid ??= 'new-guest';
 
   @override
   Future<GoogleAuthResult> continueWithGoogle({

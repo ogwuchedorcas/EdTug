@@ -36,7 +36,7 @@ class WelcomeScreen extends StatelessWidget {
                     const SizedBox(height: 76),
                     // Animated Tugsy, "Book Stack" pose, at its Figma size.
                     // Flies to the Sign-in screen (same Hero tag there).
-                    const Hero(
+                    const TugsyHero(
                       tag: TugsyRive.heroOnboarding,
                       child: TugsyRive(
                         pose: TugsyPose.bookStack,

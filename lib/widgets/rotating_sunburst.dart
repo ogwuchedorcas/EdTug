@@ -9,13 +9,19 @@ import '../theme/app_motion.dart';
 /// The rays are painted with a few lines of code instead of a huge SVG
 /// picture, and sit on their own layer (RepaintBoundary), so each frame
 /// only these 18 triangles are redrawn — nothing else on the screen.
-/// The centre matches the rays in the Welcome background: point
-/// (220, 235) of the 440 x 956 design, placed the same way the background
-/// picture is (filling the screen, pinned to the top).
+/// The rays come from the middle of the widget that has the key [centreOn]
+/// (Tugsy). Without one, the centre matches the rays in the Welcome
+/// background: point (220, 235) of the 440 x 956 design, placed the same way
+/// the background picture is (filling the screen, pinned to the top).
 class RotatingSunburst extends StatefulWidget {
   final Duration turn; // time for one full turn
+  final GlobalKey? centreOn;
 
-  const RotatingSunburst({super.key, this.turn = const Duration(seconds: 60)});
+  const RotatingSunburst({
+    super.key,
+    this.turn = const Duration(seconds: 60),
+    this.centreOn,
+  });
 
   @override
   State<RotatingSunburst> createState() => _RotatingSunburstState();
@@ -44,12 +50,24 @@ class _RotatingSunburstState extends State<RotatingSunburst>
     super.dispose();
   }
 
+  /// The middle of [RotatingSunburst.centreOn], measured from our own corner.
+  Offset? _centre() {
+    final target = widget.centreOn?.currentContext?.findRenderObject();
+    final me = context.findRenderObject();
+    if (target is! RenderBox || !target.hasSize || me is! RenderBox) {
+      return null;
+    }
+    return me.globalToLocal(
+      target.localToGlobal(target.size.center(Offset.zero)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
-          painter: _SunburstPainter(_controller),
+          painter: _SunburstPainter(_controller, _centre),
           size: Size.infinite,
         ),
       ),
@@ -59,7 +77,9 @@ class _RotatingSunburstState extends State<RotatingSunburst>
 
 class _SunburstPainter extends CustomPainter {
   final Animation<double> turn;
-  _SunburstPainter(this.turn) : super(repaint: turn); // repaint on each tick
+  final Offset? Function() findCentre; // asked on each repaint
+  _SunburstPainter(this.turn, this.findCentre)
+    : super(repaint: turn); // repaint on each tick
 
   static const _design = Size(440, 956);
   static const _designCentre = Offset(220, 235);
@@ -70,16 +90,7 @@ class _SunburstPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Same placement as the background picture (BoxFit.cover, top centre).
-    final scale = math.max(
-      size.width / _design.width,
-      size.height / _design.height,
-    );
-    final dx = (size.width - _design.width * scale) / 2;
-    final centre = Offset(
-      dx + _designCentre.dx * scale,
-      _designCentre.dy * scale,
-    );
+    final centre = findCentre() ?? _welcomeCentre(size);
     // Long enough to reach past every corner of the screen.
     final r = size.longestSide * 2;
     final start = turn.value * 2 * math.pi;
@@ -97,6 +108,16 @@ class _SunburstPainter extends CustomPainter {
         ..close();
     }
     canvas.drawPath(path, _paint);
+  }
+
+  /// Same placement as the background picture (BoxFit.cover, top centre).
+  static Offset _welcomeCentre(Size size) {
+    final scale = math.max(
+      size.width / _design.width,
+      size.height / _design.height,
+    );
+    final dx = (size.width - _design.width * scale) / 2;
+    return Offset(dx + _designCentre.dx * scale, _designCentre.dy * scale);
   }
 
   @override

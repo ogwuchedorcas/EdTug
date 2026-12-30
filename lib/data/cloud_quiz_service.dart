@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -7,17 +6,8 @@ import '../core/models/question.dart';
 import '../core/models/quiz_failure.dart';
 import '../core/models/quiz_set.dart';
 import '../core/services/quiz_service.dart';
-import '../debug/emulator_setup.dart';
 import 'quiz_server_client.dart';
-
-/// Where the quiz server lives (Vercel). If it moves, only this line changes.
-const _liveQuizServer =
-    'https://edtug-functions.vercel.app/api/generate-quiz';
-
-Uri? get _quizServer {
-  if (usingEmulators) return emulatorQuizServer;
-  return _liveQuizServer.isEmpty ? null : Uri.parse(_liveQuizServer);
-}
+import 'server_address.dart';
 
 /// The real service: generating goes through the quiz server, and the
 /// player's own sets are read and written in Firestore (the rules allow the
@@ -31,7 +21,7 @@ class CloudQuizService implements QuizService {
     : _db = FirebaseFirestore.instance,
       _auth = FirebaseAuth.instance,
       _server = QuizServerClient(
-        address: _quizServer,
+        address: serverAddress('/api/generate-quiz'),
         getPass: ({bool refresh = false}) async =>
             FirebaseAuth.instance.currentUser?.getIdToken(refresh),
       );
